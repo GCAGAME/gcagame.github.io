@@ -2,6 +2,7 @@
 export function createAudio() {
   let ctx,
     master,
+    cinematicMix,
     carMix,
     speakerGain,
     speakerStream,
@@ -43,6 +44,7 @@ export function createAudio() {
       try {
         ctx = new AudioContext()
         master = gain(ctx.destination, 0)
+        cinematicMix = gain(ctx.destination, volume * 0.55)
         carMix = gain(master, 1)
         noiseBuffer = ctx.createBuffer(1, ctx.sampleRate * 3, ctx.sampleRate)
         const data = noiseBuffer.getChannelData(0)
@@ -145,6 +147,7 @@ export function createAudio() {
   }
   function setVolume(value) {
     volume = value
+    if (cinematicMix) cinematicMix.gain.value = volume * 0.55
     setActive(!muted)
   }
   function tone(freq, end, length, level = 0.12, type = 'sine', delay = 0, pan = 0, output = master) {
@@ -199,6 +202,13 @@ export function createAudio() {
     }
   }
   const cue = {
+    wasted: () => {
+      // The impact and its tail keep ringing as the gameplay mix fades out.
+      burst(.26, 920, .75, 'lowpass', 0, cinematicMix)
+      tone(139, 39, .82, .62, 'triangle', 0, 0, cinematicMix)
+      tone(209, 94, 1.45, .19, 'sine', .055, -.25, cinematicMix)
+      tone(196, 83, 1.8, .15, 'sine', .14, .25, cinematicMix)
+    },
     shot: () => {
       burst(0.085, 1600, 0.29)
       tone(132, 60, 0.09, 0.13, 'triangle')

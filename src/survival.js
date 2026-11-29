@@ -58,6 +58,7 @@ export function createSurvival(sim, world, story, notify) {
       peak = airborne ? Math.max(peak, p.y) : p.y
       airborne = true
     } else if (sim.vehicle || water) airborne = false
+    let rescueFee = null
     if (countyRescue && p.health <= 0) {
       const save = sim.serialize(),
         home = world.locations.home
@@ -70,12 +71,12 @@ export function createSurvival(sim, world, story, notify) {
       })
       sim.restore(save)
       reset()
-      const fee = Math.min(story.state.money, 15)
-      story.state.money -= fee
-      notify('Recovered at Cedar House · County rescue fee $' + fee)
+      rescueFee = Math.min(story.state.money, 15)
+      story.state.money -= rescueFee
     }
     p.stamina = state.stamina
     p.chill = state.chill
+    return rescueFee
   }
   return {
     state,

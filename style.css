@@ -1479,6 +1479,32 @@ kbd {
   pointer-events: none;
 }
 
+#wasted-scene {
+  display: grid;
+  place-items: center;
+  backdrop-filter: grayscale(1) contrast(1.12);
+  background: radial-gradient(ellipse at center, transparent 25%, rgba(0, 0, 0, .68));
+}
+.wasted-band {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  padding: clamp(12px, 3vh, 28px) 0;
+  background: rgba(10, 10, 10, .63);
+}
+.wasted-band img {
+  width: min(62vw, 46vh, 510px);
+  height: auto;
+}
+#interface[data-view="wasted"] #notification { visibility: hidden; }
+@media (prefers-reduced-motion: no-preference) {
+  .wasted-band { animation: wasted-in .24s ease-out both; }
+  @keyframes wasted-in {
+    from { opacity: 0; transform: scale(1.045); }
+    to { opacity: 1; transform: none; }
+  }
+}
+
 #arrest-scene {
   pointer-events: none;
   border-block: clamp(28px, 8vh, 82px) solid #101315;

@@ -44,6 +44,10 @@ The built-in image generation tool produced the original menu artwork in **asset
 
 > Use case: photorealistic-natural. A wide 16:9 cinematic title-screen key art photograph for a premium grounded Pacific Northwest open-world road adventure, NO TEXT NO GRAPHICS. Composition: the left third is thick shadowed evergreens and subdued dark roadside asphalt, reserved for overlaid light title. Main subject on right: a subtly dusty burnished burnt-orange 1980s boxy four-wheel-drive SUV viewed from rear three-quarter, large, attractive, full vehicle visible, facing away towards a winding damp two-lane yellow-striped mountain highway, iconic square taillights, roof rack with small duffel and spare gear, believable tire tread, no logos. Parked near turnout. Beyond it, on right and upper middle, immense layers of lush pine-covered peaks and a sharp snowy Cascade summit in atmospheric mist; weather breaking, soft pale golden sidelight and a streak of low cloud. Forest-green shadows, cream mist, copper and ochre highlights. Cool film photography, natural highlight rolloff, warm sun-kissed edge on orange car paint, wonder and solitude. A real mountain roadside at dawn. No people, no letters, no labels, no copyright marks. Wide landscape, editorial travel photography.
 
+## Death screen
+
+The red lettering in **assets/branding/wasted.png** is cropped from the [transparent Wasted overlay](https://nano-banana.love/image-tools/gta-wasted). GCA synthesizes the accompanying impact and descending tones locally.
+
 ## Software and typefaces
 
 Three.js r170 is distributed under the MIT License. The full notice is in **vendor/THREE-LICENSE.txt**. [Three.js](https://threejs.org/)

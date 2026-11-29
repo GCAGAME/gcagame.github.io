@@ -296,6 +296,7 @@ export function createUI(actions = {}) {
     $('loading-screen').hidden = name !== 'loading'
     $('menu-screen').hidden = name !== 'menu'
     $('hud').hidden = name !== 'hud'
+    $('wasted-scene').hidden = name !== 'wasted'
     $('arrest-scene').hidden = name !== 'arrestScene'
     $('panel-screen').hidden = !titles[name]
     sheet.classList.toggle('wide', ['map', 'controls'].includes(name))
@@ -1071,7 +1072,7 @@ export function createUI(actions = {}) {
     el.focus()
   }
   return {
-    cinematic: () => setView('arrestScene'),
+    cinematic: setView,
     menuInput(code) {
       if (!['Confirm', 'Up', 'Down', 'Left', 'Right'].includes(code)) return
       const panel = view === 'menu' ? root.querySelector('.menu-nav') : body

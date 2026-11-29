@@ -391,7 +391,7 @@ function closePanel() {
     if (menuReturn === 'menu') return returnMenu()
     return openPanel('pause')
   }
-  if (screen === 'menu' || screen === 'loading') return
+  if (screen === 'menu' || screen === 'loading' || screen === 'wasted') return
   resume()
 }
 function returnMenu() {
@@ -452,6 +452,21 @@ function finishArrestScene() {
   arrestScene = null
   openPanel('recovery')
 }
+function showWasted(rescueFee = null) {
+  screen = 'wasted'
+  clearInput()
+  if (rescueFee === null) unlock()
+  audio.play('wasted')
+  audio.setActive(false)
+  ui.cinematic('wasted')
+  setTimeout(() => {
+    if (screen !== 'wasted') return
+    if (rescueFee === null) return openPanel('recovery')
+    setPlaying(false)
+    if (document.hidden || !document.hasFocus()) openPanel('pause')
+    info('Recovered at Cedar House · County rescue fee $' + rescueFee)
+  }, 2400)
+}
 function endEncounter(reason, officer, marks) {
   if (outcome || (mode !== 'hardcore' && reason !== 'crash') || applying || screen !== 'hud') return
   outcome = reason === 'crash' ? 'crash' : sim.player.health <= 0 ? 'down' : reason
@@ -463,8 +478,9 @@ function endEncounter(reason, officer, marks) {
     audio.setActive(false)
     arrestScene = { officer, elapsed: 0 }
     sim.arrestShot(officer, 0, 0, marks)
-    ui.cinematic()
-  } else openPanel('recovery')
+    ui.cinematic('arrestScene')
+  } else if (outcome === 'crash' || outcome === 'down') showWasted()
+  else openPanel('recovery')
   saveGame(false)
 }
 function recover() {
@@ -1027,7 +1043,12 @@ function frame(now) {
     city.update(dt)
   }
   if (screen !== 'hud') return
-  survival.update(dt, c, interactions.worn, mode !== 'hardcore')
+  const rescueFee = survival.update(dt, c, interactions.worn, mode !== 'hardcore')
+  if (rescueFee !== null) {
+    showWasted(rescueFee)
+    saveGame(false)
+    return
+  }
   if (mode === 'hardcore' && p.health <= 0) return endEncounter('down')
   const edgeGap = clearance(p.x, p.z)
   if (edgeNotice.hidden && edgeGap < (sim.vehicle ? 4 : 1)) edgeNotice.hidden = false
