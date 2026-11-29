@@ -46,7 +46,7 @@ The built-in image generation tool produced the original menu artwork in **asset
 
 ## Death screen
 
-The red lettering in **assets/branding/wasted.png** is cropped from the [transparent Wasted overlay](https://nano-banana.love/image-tools/gta-wasted). GCA synthesizes the accompanying impact and descending tones locally.
+The project owner supplied **assets/branding/wasted.svg** for the death screen. GCA synthesizes the accompanying impact and descending tones locally.
 
 ## Software and typefaces
 
