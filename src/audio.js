@@ -104,7 +104,7 @@ export function createAudio() {
     if (!music) {
       music = new Audio()
       music.loop = true
-      ctx.createMediaElementSource(music).connect(gain(master, 0.45))
+      ctx.createMediaElementSource(music).connect(gain(master, 0.12))
     }
     if (musicMode !== mode) {
       musicMode = mode
