@@ -46,7 +46,12 @@ The built-in image generation tool produced the original menu artwork in **asset
 
 ## Death screen
 
-The project owner supplied **assets/branding/wasted.svg** for the death screen. GCA synthesizes the accompanying impact and descending tones locally.
+The project owner supplied **assets/branding/wasted.svg** for the death screen. The death cue in **assets/audio/wasted.mp3** comes from the [GTA V Wasted recording on Myinstants](https://www.myinstants.com/en/instant/gta-v-wasted-death-sound-8038/). A synthesized impact covers playback while the clip is loading.
+
+## Background music
+
+Hatuahrocks created [Victory Chillwave](https://www.newgrounds.com/audio/listen/1387080) (used in normal mode) and [Pipa//Koto Drift](https://www.newgrounds.com/audio/listen/1425010) (used in hardcore mode).
+Both Newgrounds pages permit use in web games with artist attribution. The bundled MP3s have been re-encoded for download size.
 
 ## Software and typefaces
 

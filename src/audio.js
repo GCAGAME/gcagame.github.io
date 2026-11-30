@@ -1,4 +1,10 @@
-// Procedural field recordings and motor tones keep the complete game playable offline.
+const soundtracks = {
+  normal: 'assets/audio/victory-chillwave.mp3',
+  hardcore: 'assets/audio/pipa-koto-drift.mp3',
+}
+function assetUrl(path) {
+  return globalThis.BRIAR_ASSETS?.[path] || path
+}
 export function createAudio() {
   let ctx,
     master,
@@ -18,6 +24,7 @@ export function createAudio() {
     walk = 0,
     bird = 8,
     muted = true
+  let music, musicMode, wastedBuffer, wastedLoad, wastedSource
   const passBy = []
   let birdSide = 1
   function gain(to, amount = 0) {
@@ -93,14 +100,44 @@ export function createAudio() {
         return
       }
   }
-  function activate() {
+  function startMusic(mode) {
+    if (!music) {
+      music = new Audio()
+      music.loop = true
+      ctx.createMediaElementSource(music).connect(gain(master, 0.45))
+    }
+    if (musicMode !== mode) {
+      musicMode = mode
+      music.src = assetUrl(soundtracks[mode])
+    }
+    music.play().catch(() => {})
+  }
+  function preloadWasted() {
+    if (wastedBuffer || wastedLoad) return
+    wastedLoad = fetch(assetUrl('assets/audio/wasted.mp3'))
+      .then(response => {
+        if (!response.ok) throw new Error('Wasted audio unavailable')
+        return response.arrayBuffer()
+      })
+      .then(bytes => ctx.decodeAudioData(bytes))
+      .then(buffer => { wastedBuffer = buffer })
+      .catch(() => {}) // Keep the synthesized cue available if decoding fails.
+      .finally(() => { wastedLoad = null })
+  }
+  function activate(mode) {
     prepare()
     if (!ctx) return
     ctx.resume().catch(() => {})
     setActive(true)
+    wastedSource?.stop()
+    if (soundtracks[mode]) {
+      startMusic(mode)
+      preloadWasted()
+    }
   }
   function setActive(on) {
     muted = !on
+    if (!on) music?.pause()
     const level = on ? volume * 0.55 : 0
     master?.gain.setTargetAtTime(level, ctx.currentTime, 0.07)
     speakerGain?.gain.setTargetAtTime(level, ctx.currentTime, 0.07)
@@ -203,7 +240,21 @@ export function createAudio() {
   }
   const cue = {
     wasted: () => {
-      // The impact and its tail keep ringing as the gameplay mix fades out.
+      if (!ctx || muted) return
+      if (wastedBuffer) {
+        wastedSource?.stop()
+        const source = ctx.createBufferSource()
+        source.buffer = wastedBuffer
+        source.connect(cinematicMix)
+        source.onended = () => {
+          source.disconnect()
+          if (wastedSource === source) wastedSource = null
+        }
+        wastedSource = source
+        source.start()
+        return
+      }
+      // Keep an immediate impact if the recording is still loading.
       burst(.26, 920, .75, 'lowpass', 0, cinematicMix)
       tone(139, 39, .82, .62, 'triangle', 0, 0, cinematicMix)
       tone(209, 94, 1.45, .19, 'sine', .055, -.25, cinematicMix)

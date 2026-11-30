@@ -49,7 +49,7 @@ def main():
     css = re.sub(r"url\(([^)]+)\)", inline_style_url, css)
     html = html.replace('<link rel="stylesheet" href="./style.css">', "<style>" + css + "</style>")
     html = re.sub(r'<script type="importmap">.*?</script>', "", html, flags=re.S)
-    assets = {p.relative_to(ROOT).as_posix(): data_uri(p) for p in sorted((ROOT / "assets").rglob("*")) if p.suffix.lower() in {".webp",".dds",".glb",".bin",".mesh"} and p.parent != ROOT / "assets"}
+    assets = {p.relative_to(ROOT).as_posix(): data_uri(p) for p in sorted((ROOT / "assets").rglob("*")) if p.suffix.lower() in {".webp",".dds",".glb",".bin",".mesh",".mp3"} and p.parent != ROOT / "assets"}
     script = "globalThis.BRIAR_ASSETS=" + json.dumps(assets, separators=(",", ":")) + ";\n" + js
     script = re.sub(r"</script", r"<\\/script", script, flags=re.I)
     html = html.replace('<script type="module" src="./src/main.js"></script>', "<script>" + script + "</script>")

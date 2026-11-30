@@ -356,7 +356,7 @@ function setPlaying(wantLock = true) {
   active = true
   screen = 'hud'
   clearInput()
-  audio.activate()
+  audio.activate(mode)
   audio.setVolume(settings.volume)
   ui.hud(payload())
   canvas.focus({ preventScroll: true })
