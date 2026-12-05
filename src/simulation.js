@@ -922,7 +922,7 @@ export function createSimulation(scene, camera, world) {
   }
   let fatalCrash = false
   function injureDriver(damage) {
-    if (hooks.peaceful || !damage || player.health <= 0) return
+    if (!damage || player.health <= 0) return
     const before = player.health
     player.health = Math.max(0, before - damage)
     fatalCrash = player.health === 0

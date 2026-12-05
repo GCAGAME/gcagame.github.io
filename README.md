@@ -10,13 +10,13 @@ For an offline copy, follow the standalone build instructions below.
 
 Choose **New Game**. Look around with the mouse or arrow keys, walk to the sedan, and press **E** when its prompt appears. Follow the orange route on the minimap to Civic Square. Bring the car to a complete stop inside the marked bay to collect the first reward.
 
-## Normal, Peaceful and Hardcore modes
+## Normal and Hardcore modes
 
-Select a mode above **New Game** or **Continue**. Normal Mode uses the original county, campaign and survival rules. Peaceful keeps the missions and everyday traffic, and lets you explore without losing HP to crashes, cold or falls. Hardcore Mode adds armed encounters, dangerous traffic and county patrols to that same journey. Each mode has its own manual save and autosave. Earlier saves appear under Normal Mode.
+Select a mode above **New Game** or **Continue**. Normal Mode uses the original county, campaign and survival rules. Hardcore Mode adds armed encounters, dangerous traffic and county patrols to that same journey. Each mode has its own manual save and autosave. Earlier saves appear under Normal Mode.
 
 In Normal and Hardcore, a hard crash costs HP based on the impact. If a crash takes your last HP, choose **Respawn at Cedar House** to continue without a rescue fee.
 
-In Hardcore, you start with 100 HP and a Rook Sidearm. On foot or on the Kestrel 650 motorcycle, hold the right mouse button to aim and the left to fire. The bike is parked near the sedan at Cedar House in all three modes. Press **E** beside it to mount, use **WASD** to ride, and slow down before pressing **E** to dismount. You can look and fire to either side as you ride in Hardcore. Cars keep their driving-only controls. Press **R** to reload, **Q** to cycle weapons, or **1–3** to select an owned weapon. Use **E** for doors, vehicles and other interactions. On a standard controller, use the left and right triggers to aim and fire, D-pad down to reload and the right shoulder button to cycle weapons. On a motorcycle in Hardcore, use the left stick to steer and accelerate or brake, the right stick to look and the triggers to aim and fire.
+In Hardcore, you start with 100 HP and a Rook Sidearm. On foot or on the Kestrel 650 motorcycle, hold the right mouse button to aim and the left to fire. The bike is parked near the sedan at Cedar House in both modes. Press **E** beside it to mount, use **WASD** to ride, and slow down before pressing **E** to dismount. You can look and fire to either side as you ride in Hardcore. Cars keep their driving-only controls. Press **R** to reload, **Q** to cycle weapons, or **1–3** to select an owned weapon. Use **E** for doors, vehicles and other interactions. On a standard controller, use the left and right triggers to aim and fire, D-pad down to reload and the right shoulder button to cycle weapons. On a motorcycle in Hardcore, use the left stick to steer and accelerate or brake, the right stick to look and the triggers to aim and fire.
 
 The **Parcel Exchange Outfitters** counter inside the post office and **North Ridge Outfitters** on the back of the trailhead board sell weapons and ammunition for campaign money. Open the county map and choose either outfitter to set a route.
 

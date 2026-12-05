@@ -100,7 +100,7 @@ const presets = {
 }
 const prefix = 'projectReality.briar.v1.',
   settingsKey = prefix + 'settings'
-const modes = ['normal', 'peaceful', 'hardcore']
+const modes = ['normal', 'hardcore']
 const savedMode = read(prefix + 'mode')
 let mode = modes.includes(savedMode) ? savedMode : 'normal'
 const slot = (kind, forMode = mode) => prefix + (forMode === 'normal' ? '' : forMode + '.') + kind
@@ -358,7 +358,7 @@ function setPlaying(wantLock = true) {
   active = true
   screen = 'hud'
   clearInput()
-  audio.activate(mode === 'peaceful' ? 'normal' : mode)
+  audio.activate(mode)
   audio.setVolume(settings.volume)
   ui.hud(payload())
   canvas.focus({ preventScroll: true })
@@ -436,7 +436,6 @@ function configureMode() {
     })
   }
   sim.setHardcore(hard, {
-    peaceful: mode === 'peaceful',
     isOwned: id => id === 'motorcycle' || interactions.dealer.state.owned.includes(id) ||
       (id === 'sports' && story.state.owned.includes('ownership')) ||
       (id === 'offroad' && story.state.chapter === 2),
@@ -658,6 +657,7 @@ function importJourney() {
             (typeof value === 'string' && /[<>&"'\x00-\x1f]/.test(value))) throw Error()
         return value
       })
+      if (journey.mode === 'peaceful') journey.mode = 'normal'
       const importedMode = journey.mode ?? 'normal'
       if (!modes.includes(importedMode) || !valid(journey, importedMode)) throw Error()
       if (occupied(importedMode)) return info('That mode already has a saved journey.')
@@ -674,8 +674,15 @@ function importJourney() {
   input.click()
 }
 function latestSave(preferManual = false) {
-  const manual = read(slot('manual')),
-    auto = read(slot('auto'))
+  let manual = read(slot('manual')), auto = read(slot('auto'))
+  if (mode === 'normal' && !valid(manual) && !valid(auto)) {
+    const previous = kind => {
+      const save = read(slot(kind, 'peaceful'))
+      return save?.mode === 'peaceful' ? { ...save, mode: 'normal' } : null
+    }
+    manual = previous('manual')
+    auto = previous('auto')
+  }
   manualAvailable = valid(manual) || valid(auto)
   if (preferManual && valid(manual)) return manual
   return [manual, auto].filter(s => valid(s)).sort((a, b) => b.time - a.time)[0] || null
@@ -1047,7 +1054,7 @@ function frame(now) {
     city.update(dt)
   }
   if (screen !== 'hud') return
-  const rescueFee = survival.update(dt, c, interactions.worn, mode !== 'hardcore', mode === 'peaceful')
+  const rescueFee = survival.update(dt, c, interactions.worn, mode !== 'hardcore')
   if (rescueFee !== null) {
     showWasted(rescueFee)
     saveGame(false)
