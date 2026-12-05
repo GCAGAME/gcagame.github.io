@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { cabinEnds, createCockpit, driverEye } from './cockpit.js'
+import { vehicleGlass } from './vehicle-glass.js'
 import { fleetMeshes } from './fleet-meshes.js'
 
 // The original GLBs have separate wheel and steering pivots. Their geometry is
@@ -39,6 +40,27 @@ function geometry(type, part) {
   g.setAttribute('finish', new THREE.BufferAttribute(finishes, 3, true))
   if (uvs) g.setAttribute('uv', new THREE.BufferAttribute(uvs, 2, true))
   g.setIndex(new THREE.BufferAttribute(new Uint16Array(bytes(indices).buffer), 1))
+  if (part === 'body' && (type === 'pickup' || type === 'suv')) {
+    // These models have a second opaque tint just inside the glass. Remove
+    // only trim triangles backed by an actual pane, preserving the pillars.
+    const glazing = new THREE.Mesh(geometry(type, 'glass'), glass)
+    const ray = new THREE.Raycaster(), center = new THREE.Vector3(), normal = new THREE.Vector3()
+    const vertex = new THREE.Vector3(), kept = []
+    ray.far = .06
+    for (let i = 0; i < g.index.count; i += 3) {
+      const a = g.index.array[i], b = g.index.array[i + 1], c = g.index.array[i + 2]
+      if (colors[3*a] === 21 && finishes[3*a] === 178 && finishes[3*a+1] === 0) {
+        center.fromBufferAttribute(g.attributes.position, a)
+          .add(vertex.fromBufferAttribute(g.attributes.position, b))
+          .add(vertex.fromBufferAttribute(g.attributes.position, c)).divideScalar(3)
+        normal.fromBufferAttribute(g.attributes.normal, a).normalize()
+        ray.set(center.addScaledVector(normal, -.03), normal)
+        if (ray.intersectObject(glazing, false).length) continue
+      }
+      kept.push(a, b, c)
+    }
+    g.setIndex(kept)
+  }
   g.computeBoundingSphere()
   geometryCache.set(key, g)
   return g
@@ -201,11 +223,13 @@ export function makeFleetCar(type, spec, color = defaults[type]) {
   group.name = spec.name
   group.add(detail)
   const finish = surface(state, true)
+  const windows = vehicleGlass(), shotParts = []
   function mesh(part, parent, material) {
     const object = new THREE.Mesh(geometry(type, part), material)
     object.name = spec.name + ' ' + part
     object.receiveShadow = true
     parent.add(object)
+    if (part !== 'coarse') shotParts.push(object)
     return object
   }
   const contact = new THREE.Mesh(shadePlane, shadeMat)
@@ -214,7 +238,7 @@ export function makeFleetCar(type, spec, color = defaults[type]) {
   contact.scale.set(spec.width * 1.22, spec.length * 1.09, 1)
   detail.add(contact)
   const body = mesh('body', detail, finish)
-  if (asset.glass) mesh('glass', detail, glass)
+  if (asset.glass) windows.register('glass', mesh('glass', detail, glass))
   const weathered = asset.expedition ? expeditionMaterial(state) : null
   const expedition = weathered ? mesh('expedition', detail, weathered) : null
   let hinge = null,
@@ -226,7 +250,7 @@ export function makeFleetCar(type, spec, color = defaults[type]) {
     detail.add(hinge)
     if (asset.door) doorPanel = mesh('door', hinge, finish)
     if (asset.doorExpedition) doorPanel = mesh('doorExpedition', hinge, weathered)
-    if (asset.doorGlass) mesh('doorGlass', hinge, glass)
+    if (asset.doorGlass) windows.register('doorGlass', mesh('doorGlass', hinge, glass))
   }
   const wheels = wheelParts.map((part) => {
     const turn = new THREE.Group()
@@ -246,7 +270,7 @@ export function makeFleetCar(type, spec, color = defaults[type]) {
   const column = steering?.position
   const cabin = column
     ? { x: column.x, y: Math.min(spec.roof - 0.18, column.y + 0.29), z: column.z + 0.32 }
-    : { x: -spec.width * 0.211, y: spec.roof * (type === 'offroad' ? 0.72 : 0.82), z: -0.07 }
+    : { x: -spec.width * 0.211, y: spec.roof * (type === 'offroad' ? 0.72 : 0.82), z: type === 'pickup' ? -.30 : -.07 }
   let cockpit
   function showCockpit(enabled, car) {
     if (enabled && !cockpit) {
@@ -296,7 +320,7 @@ export function makeFleetCar(type, spec, color = defaults[type]) {
     wheels,
     steering,
     cabin,
-    eye: driverEye(type),
+    eye: driverEye(type), windows, shotParts,
     showCockpit,
     get mirror() { return cockpit?.mirror },
     customize,

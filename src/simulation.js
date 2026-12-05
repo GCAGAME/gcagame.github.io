@@ -36,6 +36,7 @@ const SPOTS = [
   ['sports', -10, -87, Math.PI / 2],
   ['pickup', 56, -123, Math.PI / 2],
   ['offroad', 8, -239, 0],
+  ['motorcycle', -15, 64, -Math.PI / 2],
 ]
 const SIGNAL_X = [-64, 0, 64],
   SIGNAL_Z = [0, -80, -130, -180]
@@ -294,6 +295,10 @@ export function createSimulation(scene, camera, world) {
       [64, -180],
     ]),
   ]
+  function seatTrafficDriver(car, index) {
+    car.occupant = makePerson(index, true, true)
+    car.model.group.add(car.occupant.group)
+  }
   const trafficPaint = [
     0x7e8781, 0xc2b7a0, 0x5c7480, 0x6e5149, 0x4a5050, 0xd4cdbd, 0x53636c, 0x666d60,
   ]
@@ -317,6 +322,7 @@ export function createSimulation(scene, camera, world) {
       cruise: 6.2 + (i % 4) * 0.93,
       speed: 4.3,
     })
+    seatTrafficDriver(v, i + 1)
     traffic.push(v)
   }
   const walks = [
@@ -658,9 +664,9 @@ export function createSimulation(scene, camera, world) {
   function endArrestShot() {
     if (!arrestTake) return
     custody.end()
-    arrestTake.car?.model.setDoorOpen(0)
+    arrestTake.car?.model.setDoorOpen?.(0)
     if (transfer?.mode === 'exit') {
-      transfer.car.model.setDoorOpen(0)
+      transfer.car.model.setDoorOpen?.(0)
       transfer = null
     }
     camera.fov = arrestTake.fov
@@ -707,7 +713,7 @@ export function createSimulation(scene, camera, world) {
         side: arrestCameraSide(door,facing,car), initialYaw: car?.yaw ?? player.yaw, clock: 0, exited: !current, lastLock: 0, lens: null }
       if (current) {
         current.speed = 0
-        current.model.setDoorOpen(0)
+        current.model.setDoorOpen?.(0)
         current.model.showCockpit(false,current)
         transfer = null
       }
@@ -732,7 +738,7 @@ export function createSimulation(scene, camera, world) {
         avatar.group.scale.setScalar(driverSeat(car,avatar))
         avatar.group.position.copy(seatAnchor)
         avatar.group.quaternion.copy(car.model.group.quaternion)
-        posePerson(avatar,dt,0,{driver:true})
+        posePerson(avatar,dt,0,{driver:true, rider:car.type === 'motorcycle'})
       } else {
         avatar.group.scale.setScalar(1)
         avatar.group.position.set(player.x,player.y,player.z)
@@ -749,7 +755,7 @@ export function createSimulation(scene, camera, world) {
       car.model.coarse.visible = false
       const opening = THREE.MathUtils.smoothstep(time,openAt,1.02)
       const closing = THREE.MathUtils.smoothstep(time,2.99,3.62)
-      car.model.setDoorOpen(opening*(1-closing))
+      car.model.setDoorOpen?.(opening*(1-closing))
       presentPedestrian(officer,player,dt,0)
       custody.light(take.cruiser, avatar.group.position, facing, time)
       const reveal = THREE.MathUtils.smoothstep(time,.45,2.25)
@@ -916,7 +922,7 @@ export function createSimulation(scene, camera, world) {
   }
   let fatalCrash = false
   function injureDriver(damage) {
-    if (!damage || player.health <= 0) return
+    if (hooks.peaceful || !damage || player.health <= 0) return
     const before = player.health
     player.health = Math.max(0, before - damage)
     fatalCrash = player.health === 0
@@ -1010,7 +1016,7 @@ export function createSimulation(scene, camera, world) {
     // Total driven-wheel torque (N·m) from tractive force before drag and braking.
     c.wheelTorqueNm = s.mass * driveAcceleration * s.wheel
     const friction =
-      (0.3 + abs * 0.009 + abs * abs * 0.00043) * (1500 / s.mass) + (loose ? 0.85 : 0)
+      (0.3 + abs * 0.009 + abs * abs * 0.00043) * (c.type === 'motorcycle' ? 1.25 : 1500 / s.mass) + (loose ? 0.85 : 0)
     if (abs > 0.25 && !hand) c.speed -= Math.sin(c.tilt) * 2.6 * dt
     c.speed = approach(
       c.speed,
@@ -1133,16 +1139,16 @@ export function createSimulation(scene, camera, world) {
     })
     if (lookX || lookY) {
       camYaw = angle(camYaw - lookX)
-      camPitch = clamp(camPitch + lookY, -0.22, 0.97)
+      camPitch = clamp(camPitch + lookY, aimFirstPerson ? -1.1 : -0.22, aimFirstPerson ? 1.2 : 0.97)
       orbitWait = 1.35
     }
     orbitWait -= dt
-    if (orbitWait <= 0 && abs > 0.8) {
+    if (!aimFirstPerson && orbitWait <= 0 && abs > 0.8) {
       camYaw = damp(camYaw, 0, 3.1, dt)
       camPitch = damp(camPitch, 0.2, 2.1, dt)
     }
     cruiseYaw = angle(cruiseYaw + angle(c.yaw - cruiseYaw) * (1 - Math.exp(-8.2 * dt)))
-    if (driverView && !transfer) {
+    if ((driverView || aimFirstPerson) && !transfer) {
       const p = c.model.eye
       camera.position
         .set(p.x, p.y, p.z)
@@ -1197,7 +1203,9 @@ export function createSimulation(scene, camera, world) {
     )
     c.lean = damp(
       c.lean,
-      Math.atan2(right - left, w * 2) - clamp(c.steer * c.speed * 0.006, -0.078, 0.078),
+      Math.atan2(right - left, w * 2) + (c.type === 'motorcycle'
+        ? clamp(c.steer * c.speed * .14, -.56, .56)
+        : -clamp(c.steer * c.speed * .006, -.078, .078)),
       7,
       dt,
     )
@@ -1208,7 +1216,7 @@ export function createSimulation(scene, camera, world) {
     if (c.model.detail.visible)
       for (let i = 0; i < c.model.wheels.length; i++) {
         const { turn, roll } = c.model.wheels[i]
-        turn.rotation.y = i < 2 ? c.steer : 0
+        turn.rotation.y = i < (c.type === 'motorcycle' ? 1 : 2) ? c.steer : 0
         roll.rotation.x = c.wheelSpin
       }
     if (c.model.steering) c.model.steering.rotation.z = c.steer * 3.3
@@ -1223,7 +1231,17 @@ export function createSimulation(scene, camera, world) {
     const distanceTo = distance(c, player),
       limit = (CAR_DETAIL[quality] ?? 21) * (c.model.detail.visible ? 1.09 : 0.94)
     c.model.group.visible = c.active && distanceTo < (quality === 'low' ? 182 : 325)
-    c.model.detail.visible = c === current || distanceTo < limit
+    c.model.detail.visible = c === current || distanceTo < limit || (c.model.windows?.broken.size > 0 && distanceTo < 80)
+    if (c.occupant) {
+      const person = c.occupant
+      person.group.visible = c.active && c.driverHealth !== 0 && c.model.detail.visible
+      if (person.group.visible) {
+        person.group.scale.setScalar(localDriverSeat(c, person))
+        person.group.position.copy(seatAnchor)
+        if (person.detailed || person.shadow) setPersonDetail(person, false, false)
+        posePerson(person, 0, 0, { driver: true })
+      }
+    }
     c.model.coarse.visible = !c.model.detail.visible
     c.model.showCockpit(c === current && driverView && !transfer, c)
     const shadows =
@@ -1328,6 +1346,7 @@ export function createSimulation(scene, camera, world) {
       r.name = 'Weathered ' + r.spec.name
       r.role = 'reckless-driver'
       r.reckless = true
+      seatTrafficDriver(r, 10)
       weatherRecklessCar(r)
       rustyModels.set(type, r)
     }
@@ -1342,6 +1361,7 @@ export function createSimulation(scene, camera, world) {
       at = null
     }
     if (!at) { scene.remove(r.model.group); return }
+    r.model.windows.restore()
     Object.assign(r, at, { route, routeIndex, initialProgress: progress, progress, active: true,
       speed: 5, condition: 64, crashUntil: 0, driverHealth: 100, driverRecovery: 0, cruise: 7.6,
       reportAfter: 0, policePursued: false, policeStop: 0, incidentPause: 0, burstAt: elapsed + 8,
@@ -1365,6 +1385,7 @@ export function createSimulation(scene, camera, world) {
         crashUntil: 0, steer: 0, headlights: false, braking: false, upgraded: false, bounce: 0 })
       c.model.group.visible = false
       c.setBeacon(0, false)
+      c.model.windows.restore()
     }
     placePatrol(patrolCars[0])
   }
@@ -1449,7 +1470,10 @@ export function createSimulation(scene, camera, world) {
     }
     const step = dist > 155 ? dt * 4 : dt
     if (hardcore && c.driverHealth === 0) {
-      if (elapsed >= c.driverRecovery && dist > 60) c.driverHealth = 100
+      if (elapsed >= c.driverRecovery && dist > 60) {
+        c.driverHealth = 100
+        c.model.windows.restore()
+      }
       else {
         c.speed = 0
         c.braking = true
@@ -1704,9 +1728,12 @@ export function createSimulation(scene, camera, world) {
 
   const seatAnchor = new THREE.Vector3()
   const transferKeys = new Set()
-  function driverSeat(car, model) {
+  function localDriverSeat(car, model) {
     const cabin = car.model.cabin
-    const body = car.model.group
+    if (car.type === 'motorcycle') {
+      seatAnchor.set(0, model.riderPose ? car.model.eye.y + .12 - model.riderPose.top : .32, cabin.z)
+      return 1
+    }
     const footwell = car.spec.wheel * 0.65
     const pose = model.driverPose
     const scale = pose
@@ -1718,10 +1745,12 @@ export function createSimulation(scene, camera, world) {
           Math.max(footwell - pose.bottom * scale, cabin.y - 0.98 * pose.top * scale),
         )
       : footwell
-    seatAnchor
-      .set(cabin.x, base, cabin.z + 0.05)
-      .applyQuaternion(body.quaternion)
-      .add(body.position)
+    seatAnchor.set(cabin.x, base, cabin.z + 0.05)
+    return scale
+  }
+  function driverSeat(car, model) {
+    const scale = localDriverSeat(car, model)
+    seatAnchor.applyQuaternion(car.model.group.quaternion).add(car.model.group.position)
     return scale
   }
   function presentOccupant(p, dt) {
@@ -1733,18 +1762,18 @@ export function createSimulation(scene, camera, world) {
     group.position.copy(seatAnchor)
     group.quaternion.copy(p.ride.model.group.quaternion)
     if (p.model.detailed !== (range < 16) || p.model.shadow) setPersonDetail(p.model, range < 16, false)
-    posePerson(p.model, dt, 0, { driver: true })
+    posePerson(p.model, dt, 0, { driver: true, rider: p.ride.type === 'motorcycle' })
   }
   function presentDriver(dt) {
     const car = current || transfer?.car
     if (!car) return
-    avatar.group.visible = transfer ? true : !driverView
+    avatar.group.visible = transfer ? true : !(driverView || aimFirstPerson)
     if (!transfer) {
       const scale = driverSeat(car, avatar)
       avatar.group.quaternion.copy(car.model.group.quaternion)
       avatar.group.scale.setScalar(scale)
       avatar.group.position.copy(seatAnchor)
-      posePerson(avatar, dt, 0, { driver: true })
+      posePerson(avatar, dt, 0, { driver: true, rider: car.type === 'motorcycle' })
       return
     }
     transfer.elapsed += dt
@@ -1774,7 +1803,7 @@ export function createSimulation(scene, camera, world) {
       model,
       dt,
       0,
-      sitting >= 0.98 ? { driver: true } : { transfer: mode, progress },
+      sitting >= 0.98 ? { driver: true, rider: car.type === 'motorcycle' } : { transfer: mode, progress },
     )
   }
   function presentTheftEntry(p, car, progress, dt) {
@@ -1825,7 +1854,7 @@ export function createSimulation(scene, camera, world) {
       vx = vz = 0
       if (!walk.route.length) {
         approachDoor = null
-        if (beginEntry(walk.car).ok) walk.onDoor?.()
+        if (beginEntry(walk.car).ok) walk.onDoor?.(walk.car)
       }
       return
     }
@@ -1990,7 +2019,7 @@ export function createSimulation(scene, camera, world) {
     setPersonAppearance(avatar, String(appearance).toLowerCase().includes('shell') || appearance === 'rain')
   }
   function canUseWeapon() {
-    return hardcore && !current && !seat && !approachDoor && !transfer && !player.swimming && player.health > 0
+    return hardcore && (!current || current.type === 'motorcycle') && !seat && !approachDoor && !transfer && !player.swimming && player.health > 0
   }
   function respawn() {
     fatalCrash = false
@@ -2069,6 +2098,7 @@ export function createSimulation(scene, camera, world) {
     doorIdle = foodClock = collisionCooldown = 0
     setAppearance('field')
     SPOTS.forEach(([, x, z, yaw], i) => {
+      cars[i].model.windows?.restore()
       Object.assign(cars[i], {
         x,
         z,
@@ -2093,6 +2123,7 @@ export function createSimulation(scene, camera, world) {
       updateCarAppearance(cars[i], false)
     })
     for (const c of traffic) {
+      c.model.windows.restore()
       c.progress = c.initialProgress
       Object.assign(c, sampleRoute(c.route, c.progress), {
         speed: 4.3,
@@ -2206,8 +2237,11 @@ export function createSimulation(scene, camera, world) {
     snapping = false
   }
   function serialize() {
-    const saveCar = ({ id, x, z, yaw, fuel, condition, headlights, upgraded }) =>
-      ({ id, x, z, yaw, fuel, condition, headlights, upgraded })
+    const glassState = c => c.model.windows?.broken.size ? { brokenWindows: [...c.model.windows.broken] } : {}
+    const saveCar = c => ({
+      id: c.id, x: c.x, z: c.z, yaw: c.yaw, fuel: c.fuel, condition: c.condition,
+      headlights: c.headlights, upgraded: c.upgraded, ...glassState(c),
+    })
     return {
       player: {
         x: player.x,
@@ -2225,7 +2259,7 @@ export function createSimulation(scene, camera, world) {
         trafficDrivers: traffic.map((c) => ({
           id: c.id, progress: c.progress, yaw: c.yaw, speed: c.speed,
           driverHealth: c.driverHealth, condition: c.condition, active: c.active,
-          recoverIn: Math.max(0, c.driverRecovery - elapsed),
+          ...glassState(c), recoverIn: Math.max(0, c.driverRecovery - elapsed),
           ...(c.reckless ? { type: c.type, routeIndex: c.routeIndex, remaining: Math.max(0, retireTrafficAt - elapsed), weave: c.weave, policeStop: c.policeStop,
             burstIn: Math.max(0, c.burstAt - elapsed), burstFor: Math.max(0, c.burstUntil - elapsed),
             evadeFor: Math.max(0, c.evadeUntil - elapsed), pauseFor: Math.max(0, c.incidentPause - elapsed),
@@ -2290,6 +2324,7 @@ export function createSimulation(scene, camera, world) {
         headlights: !!saved.headlights,
         upgraded: !!saved.upgraded,
       })
+      if (hardcore) c.model.windows?.restore(saved.brokenWindows)
       if (c.police) Object.assign(c, { active: true, taken: !!saved.taken || data.current === c.id,
         available: c.id !== data.current })
       positionCar(c, 1)
@@ -2305,6 +2340,7 @@ export function createSimulation(scene, camera, world) {
       for (const driver of data.trafficDrivers.slice(0, traffic.length)) {
         const c = traffic.find(v => v.id === driver?.id)
         if (!c || !Number.isFinite(driver.progress) || !Number.isFinite(driver.yaw)) continue
+        c.model.windows.restore(driver.brokenWindows)
         // Route progress keeps a restored driver on its existing road.
         c.progress = bounded(driver.progress, c.route.total)
         const at = sampleRoute(c.route, c.progress)
@@ -2351,6 +2387,16 @@ export function createSimulation(scene, camera, world) {
     ownedCar: c => hooks.isOwned?.(c.id) ?? (c.id === 'sedan'),
     stopPatrol,
     alertTraffic,
+    damageTrafficDriver(car, amount) {
+      if (!hardcore || !traffic.includes(car) || !(car.driverHealth > 0) || !(amount > 0)) return
+      car.driverHealth = Math.max(0, car.driverHealth - amount)
+      if (!car.driverHealth) {
+        car.driverRecovery = elapsed + 40
+        car.speed = 0
+        car.braking = true
+        car.occupant.group.visible = false
+      }
+    },
     respawn,
     reset,
     update,

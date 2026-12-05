@@ -301,7 +301,7 @@ export function createInteractions(scene, world, sim, story, hooks) {
             hooks.notify('Tank refilled')
           },
         }
-      return { label: 'Exit ' + sim.vehicle.name, run: drive }
+      return { label: (sim.vehicle.type === 'motorcycle' ? 'Dismount ' : 'Exit ') + sim.vehicle.name, run: drive }
     }
     const options = []
     function add(obj, r, label, run, offset = 0) {
@@ -318,7 +318,7 @@ export function createInteractions(scene, world, sim, story, hooks) {
         hooks.notify('Item added to your pack')
       })
     const car = sim.nearestCar()
-    if (car) add(car, 6, 'Enter ' + car.name, drive, -1.6)
+    if (car) add(car, 6, (car.type === 'motorcycle' ? 'Ride ' : 'Enter ') + car.name, drive, -1.6)
     for (const npc of sim.npcs || [])
       if (npc.interactive !== false && npc.model?.group.visible !== false)
         add(
@@ -408,10 +408,10 @@ export function createInteractions(scene, world, sim, story, hooks) {
     return options.sort((a, b) => a.priority - b.priority)[0] || null
   }
   function drive() {
-    const result = sim.enterExit(() => hooks.sound('door'))
-    if (result?.approaching) return hooks.notify('Walking to the driver door')
+    const result = sim.enterExit(car => { if (car.type !== 'motorcycle') hooks.sound('door') })
+    if (result?.approaching) return hooks.notify(result.car.type === 'motorcycle' ? 'Walking to the motorcycle' : 'Walking to the driver door')
     if (result?.ok) {
-      hooks.sound('door')
+      if (result.car.type !== 'motorcycle') hooks.sound('door')
       hooks.notify(
         result.entered
           ? 'WASD drive · Space handbrake · C camera'

@@ -1,7 +1,12 @@
+import { makeMotorcycle } from './motorcycle.js'
 import { makeFleetCar } from './fleet.js'
 
 // Dimensions and dynamics shared by controls, collisions and the rendered fleet.
 export const vehicleSpecs = {
+  motorcycle: {
+    name: 'Kestrel 650', width: 0.79, length: 2.12, roof: 1.19, axle: 1.43,
+    wheel: 0.31, mass: 282, power: 11.8, max: 54, grip: 10, brake: 13,
+  },
   sedan: {
     name: 'Meridian S4',
     width: 1.84,
@@ -69,5 +74,6 @@ export const vehicleSpecs = {
   },
 }
 export function makeCar(type, color) {
+  if (type === 'motorcycle') return makeMotorcycle(color)
   return makeFleetCar(type, vehicleSpecs[type], color)
 }

@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { mergeGeometries } from '../vendor/BufferGeometryUtils.js'
+import { vehicleShot } from './vehicle-shot.js'
 import { boxHull } from './collision.js'
 import { prismFraction, worldHitFraction } from './hardcore-sight.js'
 
@@ -96,7 +97,7 @@ export function createWeapons(scene, world, sim, camera, city, hooks) {
   const flash = new THREE.Mesh(new THREE.OctahedronGeometry(0.044), new THREE.MeshBasicMaterial({ color: 0xffce7a }))
   prop.add(flash)
   const mote = new THREE.OctahedronGeometry(0.045)
-  const colors = [0xf6dda0, 0xc85254].map(color => new THREE.MeshBasicMaterial({ color }))
+  const colors = [0xf6dda0, 0xc85254, 0xa5e4ed].map(color => new THREE.MeshBasicMaterial({ color }))
   const particles = Array.from({ length: 24 }, () => {
     const mesh = new THREE.Mesh(mote, colors[0])
     mesh.visible = false
@@ -126,11 +127,14 @@ export function createWeapons(scene, world, sim, camera, city, hooks) {
   }
   function hit(target) {
     const blood = hooks.blood() === true
-    for (let i = 0; i < (blood ? 5 : 3); i++) {
+    scatter(target.x, target.y + 1.1, target.z, Number(blood), blood ? 5 : 3)
+  }
+  function scatter(x, y, z, color, count) {
+    for (let i = 0; i < count; i++) {
       const p = particles[particle++ % particles.length]
       p.life = 0.18 + Math.random() * 0.12
-      p.mesh.material = colors[Number(blood)]
-      p.mesh.position.set(target.x, target.y + 1.1, target.z)
+      p.mesh.material = colors[color]
+      p.mesh.position.set(x, y, z)
       p.velocity.set(Math.random() * 2 - 1, 0.6 + Math.random(), Math.random() * 2 - 1)
       p.mesh.visible = true
     }
@@ -194,6 +198,10 @@ export function createWeapons(scene, world, sim, camera, city, hooks) {
     if (sim.aimFirstPerson || sim.firstPerson) {
       origin.copy(camera.position)
       camera.getWorldDirection(direction)
+    } else if (sim.vehicle) {
+      const { group, eye } = sim.vehicle.model
+      origin.set(eye.x, eye.y, eye.z).applyQuaternion(group.quaternion).add(group.position)
+      camera.getWorldDirection(direction)
     } else {
       origin.set(p.x, p.y + (p.crouching ? 1.13 : 1.65), p.z)
       direction.set(-Math.sin(p.yaw) * Math.cos(p.pitch), Math.sin(p.pitch), -Math.cos(p.yaw) * Math.cos(p.pitch))
@@ -204,11 +212,19 @@ export function createWeapons(scene, world, sim, camera, city, hooks) {
     direction.addScaledVector(right, (Math.random() * 2 - 1) * spread)
     direction.addScaledVector(up, (Math.random() * 2 - 1) * spread).normalize()
     end.copy(origin).addScaledVector(direction, 78)
-    let nearest = worldHitFraction(world, origin, end), target = null
+    let nearest = worldHitFraction(world, origin, end), target = null, vehicleHit = null
     for (const car of [...sim.cars, ...sim.traffic, ...(sim.patrolCars || [])]) {
-      if (!car.active || Math.hypot(car.x - p.x, car.z - p.z) > 82) continue
-      nearest = Math.min(nearest, prismFraction(origin, end, { y: car.y, top: car.y + car.spec.roof,
-        poly: boxHull(car.x, car.z, car.spec.width, car.spec.length, car.yaw) }))
+      if (!car.active || car === sim.vehicle) continue
+      const radius = car.hullRadius + car.spec.roof
+      const dx = car.x - origin.x, dz = car.z - origin.z
+      if (Math.hypot(dx, dz) > nearest * 78 + radius || Math.abs(dx * direction.z - dz * direction.x) > radius) continue
+      const actor = car.npcDriver || (car.police && sim.npcs.find(n => n.inVehicle && n.ride === car))
+      const occupant = actor?.model || (car.driverHealth > 0 && car.occupant)
+      const impact = vehicleShot(car, origin, direction, nearest * 78, occupant)
+      if (impact && impact.distance < nearest * 78) {
+        nearest = impact.distance / 78
+        vehicleHit = { car, actor, impact }
+      }
     }
     for (const npc of city.targets()) {
       if (Math.hypot(npc.x - p.x, npc.z - p.z) > 79) continue
@@ -216,7 +232,23 @@ export function createWeapons(scene, world, sim, camera, city, hooks) {
       if (t < nearest) { nearest = t; target = npc }
     }
     city.reportCrime('shot', p)
-    if (target) { hit(target); city.damageNpc(target, selected.damage, p) }
+    if (target) {
+      hit(target)
+      city.damageNpc(target, selected.damage, p)
+    } else if (vehicleHit) {
+      const { car, actor, impact } = vehicleHit
+      const { x, y, z } = impact.point
+      if (impact.pane && car.model.windows.shatter(impact.pane)) {
+        scatter(x, y, z, 2, 7)
+      } else if (impact.driver) {
+        if (actor) city.damageNpc(actor, selected.damage, p)
+        else {
+          city.reportCrime('assault', p, p, car)
+          sim.damageTrafficDriver(car, selected.damage)
+        }
+        scatter(x, y, z, Number(hooks.blood() === true), 4)
+      }
+    }
   }
   function update(dt, aim) {
     cooldown = Math.max(0, cooldown - dt)
@@ -258,8 +290,9 @@ export function createWeapons(scene, world, sim, camera, city, hooks) {
       } else {
         const p = sim.player
         offset.set(0.25, p.crouching ? 0.76 : 1, -0.22).applyAxisAngle(up.set(0, 1, 0), p.yaw)
-        prop.position.set(p.x, p.y, p.z).add(offset)
-        prop.rotation.set(p.pitch, p.yaw, 0, 'YXZ')
+        prop.position.set(p.x, p.y + (sim.vehicle ? .25 : 0), p.z).add(offset)
+        if (sim.vehicle) prop.quaternion.copy(camera.quaternion)
+        else prop.rotation.set(p.pitch, p.yaw, 0, 'YXZ')
       }
       if (reloadTime > 0) prop.rotateX(-0.65 * Math.sin(Math.PI * reloadTime / selected.reload))
     }

@@ -21,7 +21,7 @@ export function createSurvival(sim, world, story, notify) {
     for (const key of keys) if (key !== 'ShiftLeft' && key !== 'ShiftRight') tiredKeys.add(key)
     return tiredKeys
   }
-  function update(dt, climate, worn, countyRescue = true) {
+  function update(dt, climate, worn, countyRescue = true, peaceful = false) {
     const p = sim.player
     const running = !sim.vehicle && !p.swimming && p.speed > 4.1,
       water = p.swimming && !sim.vehicle
@@ -46,13 +46,13 @@ export function createSurvival(sim, world, story, notify) {
     const cold = water ? 1.15 : exposed && climate.snow > 0.42 && worn !== 'shell' ? 0.48 : 0
     const oldChill = state.chill
     state.chill = Math.max(0, Math.min(100, state.chill + dt * (cold || -1.65)))
-    if (oldChill < 60 && state.chill >= 60)
+    if (!peaceful && oldChill < 60 && state.chill >= 60)
       notify('Getting cold · Find shelter or equip a field jacket')
-    if (state.chill > 72) p.health = Math.max(0, p.health - dt * 0.57)
+    if (!peaceful && state.chill > 72) p.health = Math.max(0, p.health - dt * 0.57)
     if (sim.seated && p.health > 0) p.health = Math.min(100, p.health + dt * 0.45)
     if (p.grounded && airborne) {
       const fall = peak - world.height(p.x, p.z)
-      if (fall > 3.25) p.health = Math.max(0, p.health - (fall - 3.25) * 7)
+      if (!peaceful && fall > 3.25) p.health = Math.max(0, p.health - (fall - 3.25) * 7)
       airborne = false
     } else if (!sim.vehicle && !p.grounded && !water) {
       peak = airborne ? Math.max(peak, p.y) : p.y

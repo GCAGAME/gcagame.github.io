@@ -100,8 +100,10 @@ const presets = {
 }
 const prefix = 'projectReality.briar.v1.',
   settingsKey = prefix + 'settings'
-let mode = read(prefix + 'mode') === 'hardcore' ? 'hardcore' : 'normal'
-const slot = (kind, forMode = mode) => prefix + (forMode === 'hardcore' ? 'hardcore.' : '') + kind
+const modes = ['normal', 'peaceful', 'hardcore']
+const savedMode = read(prefix + 'mode')
+let mode = modes.includes(savedMode) ? savedMode : 'normal'
+const slot = (kind, forMode = mode) => prefix + (forMode === 'normal' ? '' : forMode + '.') + kind
 let arrestScene, city, arms, outcome = null, lastPadFire = false
 const numbers = {
   resolution: [0.5, 1.5],
@@ -356,7 +358,7 @@ function setPlaying(wantLock = true) {
   active = true
   screen = 'hud'
   clearInput()
-  audio.activate(mode)
+  audio.activate(mode === 'peaceful' ? 'normal' : mode)
   audio.setVolume(settings.volume)
   ui.hud(payload())
   canvas.focus({ preventScroll: true })
@@ -406,7 +408,7 @@ function returnMenu() {
   ui.menu(!!latestSave())
 }
 function selectMode(value) {
-  if (screen !== 'menu' || !['normal', 'hardcore'].includes(value)) return
+  if (screen !== 'menu' || !modes.includes(value)) return
   mode = value
   try { localStorage.setItem(prefix + 'mode', JSON.stringify(mode)) } catch {}
   ui.update({ mode })
@@ -434,7 +436,8 @@ function configureMode() {
     })
   }
   sim.setHardcore(hard, {
-    isOwned: id => interactions.dealer.state.owned.includes(id) ||
+    peaceful: mode === 'peaceful',
+    isOwned: id => id === 'motorcycle' || interactions.dealer.state.owned.includes(id) ||
       (id === 'sports' && story.state.owned.includes('ownership')) ||
       (id === 'offroad' && story.state.chapter === 2),
     onCrime: (kind, actor, x, z) => city.reportCrime(kind === 'recklessDriving' ? 'reckless' : kind, actor, { x, z, y: actor.y }),
@@ -566,11 +569,12 @@ function valid(save, forMode = mode) {
   if (
     !pose(p) ||
     !Array.isArray(s.cars) ||
-    s.cars.length !== 5 ||
+    (s.cars.length !== 5 && s.cars.length !== 6) ||
     !s.cars.every((v) => pose(v) && Number.isFinite(v.fuel) && Number.isFinite(v.condition))
   )
     return false
   const ids = new Set(s.cars.map((v) => v.id))
+  if (ids.size !== s.cars.length || (ids.size === 6 && !ids.has('motorcycle'))) return false
   if (forMode === 'hardcore' && s.patrolCars !== undefined) {
     if (!Array.isArray(s.patrolCars) || s.patrolCars.length > 5) return false
     for (const v of s.patrolCars) {
@@ -655,7 +659,7 @@ function importJourney() {
         return value
       })
       const importedMode = journey.mode ?? 'normal'
-      if (!['normal','hardcore'].includes(importedMode) || !valid(journey, importedMode)) throw Error()
+      if (!modes.includes(importedMode) || !valid(journey, importedMode)) throw Error()
       if (occupied(importedMode)) return info('That mode already has a saved journey.')
       localStorage.setItem(slot('manual', importedMode), JSON.stringify(journey))
       mode = importedMode
@@ -991,7 +995,7 @@ function frame(now) {
     else if (code === 'Escape' || (screen === 'map' && code === 'KeyM'))
       closePanel()
     else ui.menuInput(code)
-  }, previousScreen !== 'hud', now, mode === 'hardcore' && !sim?.vehicle)
+  }, previousScreen !== 'hud', now, mode === 'hardcore' && (!sim?.vehicle || sim.vehicle.type === 'motorcycle'))
   if (screen === 'arrestScene' && arrestScene) {
     // Keep the cuffing beats visible through a shader compilation or tab switch.
     const step = Math.max(0, Math.min(.16, (now - previousFrame) / 1000))
@@ -1043,7 +1047,7 @@ function frame(now) {
     city.update(dt)
   }
   if (screen !== 'hud') return
-  const rescueFee = survival.update(dt, c, interactions.worn, mode !== 'hardcore')
+  const rescueFee = survival.update(dt, c, interactions.worn, mode !== 'hardcore', mode === 'peaceful')
   if (rescueFee !== null) {
     showWasted(rescueFee)
     saveGame(false)
@@ -1095,7 +1099,7 @@ function frame(now) {
     dx,
     dy,
     c.wet,
-    !!sim.vehicle && sim.firstPerson && !world.sheltered(camera.position.x,camera.position.y,camera.position.z),
+    !!sim.vehicle && sim.vehicle.type !== 'motorcycle' && sim.firstPerson && !world.sheltered(camera.position.x,camera.position.y,camera.position.z),
     c.clock,
   )
   hudAge += dt

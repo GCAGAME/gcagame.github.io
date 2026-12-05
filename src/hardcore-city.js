@@ -209,7 +209,7 @@ export function createHardcoreCity(scene, world, sim, hooks = {}) {
     for (const p of [...reckless, ...officers]) presentPedestrian(p, player, 0)
   }
   function damageNpc(p, amount, attacker = player) {
-    if (!enabled || !sim.npcs.includes(p) || p.inactive || p.inVehicle || !(amount > 0)) return false
+    if (!enabled || !sim.npcs.includes(p) || p.inactive || !(amount > 0)) return false
     reportCrime(p.role === 'police' ? 'officer' : 'assault', attacker, attacker, p)
     p.health = Math.max(0, p.health - amount)
     if (p.health > 0 && p.role === 'reckless-pedestrian') {
@@ -219,6 +219,14 @@ export function createHardcoreCity(scene, world, sim, hooks = {}) {
     }
     if (attacker !== player) hooks.showHit?.(p)
     if (p.health > 0) return true
+    if (p.inVehicle) {
+      const car = p.ride
+      if (car.npcDriver === p) sim.releaseStolen(car)
+      else sim.stopPatrol(car)
+      p.ride = null
+      p.inVehicle = false
+      p.model.group.scale.setScalar(1)
+    }
     retire(cases.get(p))
     if (p.role === 'reckless-pedestrian' && resetStreet(p, true)) return true
     p.inactive = p.managedAI = true

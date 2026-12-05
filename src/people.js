@@ -5,7 +5,7 @@ import { clone as cloneCharacter } from '../vendor/SkeletonUtils.js'
 const wardrobe = ['trail-jacket', 'rose-shirt', 'denim-jacket', 'linen-shirt']
 const library = new Map()
 const uniforms = new Map()
-const drivingPoses = new WeakMap()
+const drivingPoses = new WeakMap(), ridingPoses = new WeakMap()
 const loader = new GLTFLoader()
 
 // Three updates every descendant's world matrix during the scene traversal,
@@ -18,7 +18,7 @@ class CharacterGroup extends THREE.Group {
 
 // Adapt the shipped seated pose to pedals and wheel in the rig's local forward (+Z).
 // Bake once per character asset. Each driver plays the clip on their own skeleton.
-function driverPose(character, seatClip) {
+function driverPose(character, seatClip, riding = false) {
   const mixer = new THREE.AnimationMixer(character)
   mixer.clipAction(seatClip).play()
   mixer.update(0.3)
@@ -43,10 +43,10 @@ function driverPose(character, seatClip) {
     ['L', 0.1],
     ['R', -0.1],
   ]) {
-    aim(side + '_Thigh', side + '_Calf', [spread, 0.03, 1])
-    aim(side + '_Calf', side + '_Foot', [0, -0.58, 0.82])
-    aim(side + '_UpperArm', side + '_Forearm', [spread, -0.78, 0.55])
-    aim(side + '_Forearm', side + '_Hand', [-spread, 0.4, 0.9])
+    aim(side + '_Thigh', side + '_Calf', riding ? [spread * 3, -.55, .84] : [spread, .03, 1])
+    aim(side + '_Calf', side + '_Foot', riding ? [0, -.94, -.34] : [0, -.58, .82])
+    aim(side + '_UpperArm', side + '_Forearm', riding ? [spread * 2, -.57, .8] : [spread, -.78, .55])
+    aim(side + '_Forearm', side + '_Hand', riding ? [-spread, -.05, 1] : [-spread, .4, .9])
   }
   character.updateMatrixWorld(true)
   const bounds = new THREE.Box3().setFromObject(character, true)
@@ -57,7 +57,7 @@ function driverPose(character, seatClip) {
   mixer.stopAllAction()
   mixer.uncacheRoot(character)
   return {
-    clip: new THREE.AnimationClip('driver', 1, tracks),
+    clip: new THREE.AnimationClip(riding ? 'rider' : 'driver', 1, tracks),
     bottom: bounds.min.y,
     top: bounds.max.y,
   }
@@ -89,11 +89,14 @@ function loadResident(model) {
       if (!drivingPoses.has(asset)) {
         const seat = asset.animations.find((clip) => clip.name === 'seat')
         drivingPoses.set(asset, driverPose(character, seat))
+        ridingPoses.set(asset, driverPose(character, seat, true))
       }
       model.driverPose = drivingPoses.get(asset)
+      model.riderPose = ridingPoses.get(asset)
     }
     character.rotation.y = Math.PI
     model.character = character
+    if (model.canDrive) model.head = character.getObjectByName('Bip01_Head')
     model.group.add(character)
     character.traverse((object) => {
       if (!object.isSkinnedMesh) return
@@ -118,7 +121,10 @@ function loadResident(model) {
       clip.userData = asset.parser.json.animations[i].extras || {}
       model.actions[clip.name] = model.mixer.clipAction(clip)
     }
-    if (model.driverPose) model.actions.driver = model.mixer.clipAction(model.driverPose.clip)
+    if (model.driverPose) {
+      model.actions.driver = model.mixer.clipAction(model.driverPose.clip)
+      model.actions.rider = model.mixer.clipAction(model.riderPose.clip)
+    }
     model.ready = true
     setPersonDetail(model, model.detailed, model.shadow)
     posePerson(model, 0, model.pendingSpeed || 0, model.pendingPose)
@@ -182,7 +188,7 @@ export function posePerson(model, dt, speed, state = {}) {
   }
   const pivot = Math.abs(state.turn || 0) > 0.85 && speed < 0.45
   const mode =
-    (state.driver && 'driver') || state.transfer ||
+    (state.rider && 'rider') || (state.driver && 'driver') || state.transfer ||
     (state.seat
       ? 'seat'
       : state.crouch
@@ -204,7 +210,7 @@ export function posePerson(model, dt, speed, state = {}) {
     const last = model.active
     // Restore the action's weight after a previous cross-fade faded it out.
     action.reset().setEffectiveWeight(1).play()
-    if (last && mode === 'driver' && last !== model.actions.enter) last.stop()
+    if (last && (mode === 'driver' || mode === 'rider') && last !== model.actions.enter) last.stop()
     else if (last) action.crossFadeFrom(last, 0.18, false)
     else if (mode === 'idle') action.time = (model.index * 0.47) % action.getClip().duration
     model.active = action

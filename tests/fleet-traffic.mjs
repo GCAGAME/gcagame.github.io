@@ -140,9 +140,9 @@ for (const c of sim.cars) {
   const hinge = c.model.detail.getObjectByName('Driver door hinge')
   const hasDoor = ['sedan', 'sports', 'offroad'].includes(c.type)
   assert.equal(!!hinge, hasDoor)
-  c.model.setDoorOpen(1)
+  c.model.setDoorOpen?.(1)
   if (hinge) assert(hinge.rotation.y < -1)
-  c.model.setDoorOpen(0)
+  c.model.setDoorOpen?.(0)
   if (hinge) assert.equal(Math.abs(hinge.rotation.y), 0)
 }
 const cars = sim.cars
@@ -150,6 +150,10 @@ assert(!sim.parkCar(cars[1], { x: cars[0].x, z: cars[0].z, yaw: 0 }))
 assert(!sim.parkCar(cars[2], { x: -780, z: 0, yaw: 0 }))
 assert(sim.parkCar(cars[2], { x: 24.1, z: -71, yaw: 0 }))
 for (const car of cars) {
+  if (car.type === 'motorcycle') {
+    assert.equal(car.model.wheels.length, 2)
+    continue
+  }
   const model = car.model,
     geo = model.coarse.geometry
   assert.equal(model.wheels.length, 4)

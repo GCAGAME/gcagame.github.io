@@ -4,6 +4,8 @@ import { createSimulation } from '../src/simulation.js'
 import { createWorld } from '../src/world.js'
 import { boxHull, sweepHull } from '../src/collision.js'
 import { measureImpact, impactInjury } from '../src/hardcore-vehicles.js'
+import { vehicleShot } from '../src/vehicle-shot.js'
+import { createWeapons } from '../src/hardcore-weapons.js'
 import { createHardcoreCity } from '../src/hardcore-city.js'
 
 // The same controller and fleet models used in the game, on an empty test
@@ -92,7 +94,7 @@ sim.stopPatrol(cruiser)
 enter(cruiser)
 assert.equal(crimes.at(-1)[0], 'policeTheft')
 const patrolSave = sim.serialize()
-assert.equal(patrolSave.cars.length, 5)
+assert.equal(patrolSave.cars.length, 6)
 sim.restore(patrolSave)
 assert.equal(sim.vehicle.id, 'patrol-0')
 assert.equal(sim.dispatchPatrol(0, { x: 0, z: 0 }), null)
@@ -327,3 +329,62 @@ for (const [sample, expected] of [[.05, 'pickup'], [.44, 'sedan'], [.8, 'suv']])
   assert.equal(live.traffic.find(c => c.reckless).type, expected)
 }
 console.log('PASS 25% cutoff, later spawn, random civilian models and saved selection.')
+
+// Exercise the mounted weapon through its normal trigger and the same moving
+// driver and mesh paths as the game. Legacy saves get the new parked bike.
+sim.setHardcore(true, hooks)
+sim.reset()
+const legacy = sim.serialize()
+legacy.cars = legacy.cars.filter(c => c.id !== 'motorcycle')
+sim.restore(legacy)
+const bike = sim.cars.find(c => c.type === 'motorcycle')
+enter(bike)
+step(.4, 'KeyW', 'KeyA', 'MouseRight')
+assert(bike.speed > 1 && bike.lean > 0 && sim.canUseWeapon && sim.aimFirstPerson)
+sim.restore(sim.serialize())
+assert.equal(sim.vehicle, bike)
+const shotCity = { targets: () => [], reportCrime() {}, alertDanger() {} }
+const gun = createWeapons(new THREE.Scene(), world, sim, camera, shotCity,
+  { sound() {}, blood: () => false, notify() {}, changed() {} })
+for (const car of [sim.traffic[0], sim.traffic.find(c => c.reckless)]) {
+  assert(car.occupant && car.speed > 0)
+  car.model.group.updateWorldMatrix(true, true)
+  const cabin = car.model.cabin
+  const center = new THREE.Vector3(cabin.x, car.model.eye.y, cabin.z + .05)
+  const point = center.clone().applyMatrix4(car.model.group.matrixWorld)
+  const eye = center.clone().add(new THREE.Vector3(-5, .02, 0)).applyMatrix4(car.model.group.matrixWorld)
+  const aim = point.clone().sub(eye).normalize()
+  const pane = vehicleShot(car, eye, aim, 20, true)?.pane
+  assert(pane, 'intact driver-side glass on ' + car.type)
+  const bodyEye = new THREE.Vector3(-4, .68, 0).applyMatrix4(car.model.group.matrixWorld)
+  const across = new THREE.Vector3(1, 0, 0).applyQuaternion(car.model.group.quaternion)
+  assert.equal(vehicleShot(car, bodyEye, across, 20, true)?.driver, undefined)
+  // Keep the rider's sight steady between the two trigger presses.
+  if (!sim.firstPerson) sim.toggleCamera()
+  camera.position.copy(eye)
+  camera.lookAt(point)
+  const health = car.driverHealth
+  const fire = () => { gun.trigger(true); gun.update(.4, true); gun.release() }
+  fire()
+  assert(car.model.windows.broken.has(pane))
+  assert.equal(car.driverHealth, health)
+  fire()
+  assert.equal(car.driverHealth, health - 23)
+  const identical = sim.cars.find(c => c.type === car.type)
+  assert.equal(identical.model.windows.broken.size, 0, 'glass is per vehicle')
+}
+const savedDamage = sim.serialize()
+sim.restore(savedDamage)
+assert(sim.traffic[0].model.windows.broken.size > 0 && sim.traffic[0].driverHealth === 77)
+sim.damageTrafficDriver(sim.traffic[0], 100)
+step(.1)
+assert.equal(sim.traffic[0].speed, 0)
+sim.setHardcore(false, { peaceful: true })
+sim.reset()
+enter(bike)
+assert(!sim.canUseWeapon && !sim.traffic.some(c => c.reckless))
+assert(sim.traffic.every(c => c.occupant && !c.model.windows.broken.size))
+placePlayerCar(350, 95, 42)
+step(1)
+assert(sim.collisions > 0 && sim.player.health === 100 && !sim.fatalCrash)
+console.log('PASS motorcycle mounting, steering, mounted fire, window cover, civilian and reckless drivers, legacy saves and Peaceful riding.')

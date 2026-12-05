@@ -164,12 +164,12 @@ const controls = {
     ['Esc', 'Pause / back'],
   ],
   Hardcore: [
-    ['Right / left mouse', 'Aim / fire on foot'],
+    ['Right / left mouse', 'Aim / fire on foot or motorcycle'],
     ['R / Q', 'Reload / cycle owned weapons'],
     ['1 / 2 / 3', 'Equip a weapon by slot'],
     ['E', 'Interact or shop'],
-    ['L2 / R2 on foot', 'Aim / fire'],
-    ['D-pad ↓ / R1 on foot', 'Reload / cycle weapon'],
+    ['L2 / R2 on foot or motorcycle', 'Aim / fire'],
+    ['D-pad ↓ / R1 while armed', 'Reload / cycle weapon'],
   ],
 }
 const titles = {
@@ -379,13 +379,14 @@ export function createUI(actions = {}) {
     setText('hud-health', health)
     const combat = data.combat
     $('combat-hud').hidden = !combat
-    $('hud').classList.toggle('armed', !!combat && !vehicle)
+    const armedBike = !!combat && vehicle?.type === 'motorcycle'
+    $('hud').classList.toggle('armed', !!combat && (!vehicle || armedBike))
     if (combat) {
       $('wanted-readout').hidden = !combat.wanted
       $('wanted-readout').setAttribute('aria-label', 'Wanted level ' + combat.wanted + ' of 5 · ' + combat.status)
       setText('wanted-stars', '★'.repeat(combat.wanted) + '☆'.repeat(5 - combat.wanted))
       setText('wanted-status', combat.status + (combat.arrest > 0 ? ' · ' + Math.round(combat.arrest * 100) + '%' : ''))
-      $('gear-readout').hidden = !!vehicle
+      $('gear-readout').hidden = !!vehicle && !armedBike
       setText('equipped-weapon', combat.name)
       setText('ammo-count', combat.reloading ? 'Reloading…' : combat.loaded + ' / ' + combat.reserve)
     }
@@ -417,10 +418,10 @@ export function createUI(actions = {}) {
       setText('car-fuel', 'Fuel ' + integer(vehicle.fuel, 100) + '%')
       setText('car-condition', 'Body ' + integer(vehicle.condition, 100) + '%')
     }
-    const help = vehicle ? 'drive' : combat ? 'armed' : 'foot'
+    const help = armedBike ? 'bike' : vehicle ? 'drive' : combat ? 'armed' : 'foot'
     if (help !== lastHelp) {
       lastHelp = help
-      const items = vehicle
+      const items = armedBike ? [['WASD', 'Ride'], ['RMB', 'Aim'], ['LMB', 'Fire'], ['R', 'Reload'], ['E', 'Dismount']] : vehicle
         ? [
             ['C', 'Camera'],
             ['Space', 'Handbrake'],
