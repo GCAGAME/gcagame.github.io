@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import * as THREE from 'three'
+import { createSurvival } from '../src/survival.js'
 import { createSimulation } from '../src/simulation.js'
 import { createWorld } from '../src/world.js'
 import { boxHull, sweepHull } from '../src/collision.js'
@@ -94,7 +95,7 @@ sim.stopPatrol(cruiser)
 enter(cruiser)
 assert.equal(crimes.at(-1)[0], 'policeTheft')
 const patrolSave = sim.serialize()
-assert.equal(patrolSave.cars.length, 6)
+assert.equal(patrolSave.cars.length, 9)
 sim.restore(patrolSave)
 assert.equal(sim.vehicle.id, 'patrol-0')
 assert.equal(sim.dispatchPatrol(0, { x: 0, z: 0 }), null)
@@ -195,16 +196,25 @@ assert.equal(sim.patrolCars.length, 5)
 assert.equal(sim.traffic.filter((v) => v.reckless).length, 1)
 console.log('PASS collision severity, minor impacts, ramming, reckless traffic, patrol driving and theft, ownership, respawn, persistence, mode isolation.')
 
-// Normal drivers use the same injury curve, including when already below 15 HP.
+// Normal keeps HP even on impacts that would be fatal in Hardcore.
 sim.setHardcore(false, hooks)
-for (const [speed, health, fatal] of [[3,100,false], [20,100,false], [20,10,true]]) {
+for (const [speed, health] of [[3,100], [20,100], [42,10]]) {
   placePlayerCar(350, speed === 3 ? 86.4 : 95, speed)
   sim.player.health = health
   step(1)
-  assert.equal(sim.fatalCrash, fatal)
-  if (speed === 3) assert.equal(sim.player.health, health)
-  else assert(sim.player.health < health)
-  if (fatal) assert.equal(sim.player.health, 0)
+  assert(!sim.fatalCrash)
+  assert.equal(sim.player.health, health)
+}
+for (const hardcore of [false, true]) {
+  const subject = { player: { health: 100, x: 0, z: 0, y: 8, grounded: false, speed: 0 } }
+  const survival = createSurvival(subject, { height: () => 0 }, () => {})
+  survival.reset({ chill: 85 })
+  survival.update(1, { snow: 1 }, null, hardcore)
+  const afterCold = subject.player.health
+  subject.player.grounded = true
+  survival.update(.01, { snow: 1 }, null, hardcore)
+  assert.equal(afterCold < 100, hardcore)
+  assert.equal(subject.player.health < afterCold - 10, hardcore)
 }
 sim.respawn()
 assert.equal(sim.fatalCrash,false)
@@ -215,6 +225,15 @@ const countyScene = new THREE.Scene(), county = createWorld(countyScene)
 const live = createSimulation(countyScene, new THREE.PerspectiveCamera(), county)
 live.setHardcore(true, { spawnRandom: () => .1 })
 live.reset()
+const countyBikes = live.cars.filter(c => c.type === 'motorcycle')
+assert.equal(new Set(countyBikes.map(c => c.id)).size, 4)
+for (const bike of countyBikes) {
+  const body = boxHull(bike.x, bike.z, bike.spec.width, bike.spec.length, bike.yaw)
+  for (const obstacle of county.candidates(bike.x, bike.z, bike.hullRadius)) {
+    if (obstacle.top < bike.y + .11 || obstacle.y > bike.y + bike.spec.roof) continue
+    assert.equal(sweepHull(body, obstacle.poly, 0, 0), 1, bike.id + ' parked inside scenery')
+  }
+}
 const patrol = live.dispatchPatrol(0, { x: 62, z: -78 }, live.patrolCars[0])
 const extra = [live.traffic.find(c => c.reckless), patrol]
 const traveled = [0, 0], previous = extra.map(c => [c.x, c.z])
@@ -335,7 +354,7 @@ console.log('PASS 25% cutoff, later spawn, random civilian models and saved sele
 sim.setHardcore(true, hooks)
 sim.reset()
 const legacy = sim.serialize()
-legacy.cars = legacy.cars.filter(c => c.id !== 'motorcycle')
+legacy.cars = legacy.cars.filter(c => !c.id.startsWith('motorcycle'))
 sim.restore(legacy)
 const bike = sim.cars.find(c => c.type === 'motorcycle')
 enter(bike)
@@ -343,6 +362,19 @@ step(.4, 'KeyW', 'KeyA', 'MouseRight')
 assert(bike.speed > 1 && bike.lean > 0 && sim.canUseWeapon && sim.aimFirstPerson)
 sim.restore(sim.serialize())
 assert.equal(sim.vehicle, bike)
+if (!sim.firstPerson) sim.toggleCamera()
+const front = bike.model.wheels[0].turn
+const grip = new THREE.Vector3(.36, .102, .06)
+function viewGrip(key) {
+  step(.4, key)
+  front.updateWorldMatrix(true, false)
+  camera.updateMatrixWorld()
+  return front.localToWorld(grip.clone()).project(camera)
+}
+const leftGrip = viewGrip('KeyA'), rightGrip = viewGrip('KeyD')
+assert(front.rotation.y < 0 && Math.abs(leftGrip.x - rightGrip.x) > .05)
+for (const point of [leftGrip, rightGrip])
+  assert(Math.abs(point.x) < 1 && Math.abs(point.y) < 1 && Math.abs(point.z) < 1)
 const shotCity = { targets: () => [], reportCrime() {}, alertDanger() {} }
 const gun = createWeapons(new THREE.Scene(), world, sim, camera, shotCity,
   { sound() {}, blood: () => false, notify() {}, changed() {} })
@@ -386,5 +418,5 @@ assert(!sim.canUseWeapon && !sim.traffic.some(c => c.reckless))
 assert(sim.traffic.every(c => c.occupant && !c.model.windows.broken.size))
 placePlayerCar(350, 95, 42)
 step(1)
-assert(sim.collisions > 0 && sim.player.health < 100)
+assert(sim.collisions > 0 && sim.player.health === 100)
 console.log('PASS motorcycle mounting, steering, mounted fire, window cover, civilian and reckless drivers, legacy saves and Normal riding.')

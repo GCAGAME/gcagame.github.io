@@ -436,7 +436,7 @@ function configureMode() {
     })
   }
   sim.setHardcore(hard, {
-    isOwned: id => id === 'motorcycle' || interactions.dealer.state.owned.includes(id) ||
+    isOwned: id => sim.cars.some(c => c.id === id && c.type === 'motorcycle') || interactions.dealer.state.owned.includes(id) ||
       (id === 'sports' && story.state.owned.includes('ownership')) ||
       (id === 'offroad' && story.state.chapter === 2),
     onCrime: (kind, actor, x, z) => city.reportCrime(kind === 'recklessDriving' ? 'reckless' : kind, actor, { x, z, y: actor.y }),
@@ -454,23 +454,20 @@ function finishArrestScene() {
   arrestScene = null
   openPanel('recovery')
 }
-function showWasted(rescueFee = null) {
+function showWasted() {
   screen = 'wasted'
   clearInput()
-  if (rescueFee === null) unlock()
+  unlock()
   audio.play('wasted')
   audio.setActive(false)
   ui.cinematic('wasted')
   setTimeout(() => {
     if (screen !== 'wasted') return
-    if (rescueFee === null) return openPanel('recovery')
-    setPlaying(false)
-    if (document.hidden || !document.hasFocus()) openPanel('pause')
-    info('Recovered at Cedar House · County rescue fee $' + rescueFee)
+    openPanel('recovery')
   }, 2400)
 }
 function endEncounter(reason, officer, marks) {
-  if (outcome || (mode !== 'hardcore' && reason !== 'crash') || applying || screen !== 'hud') return
+  if (outcome || mode !== 'hardcore' || applying || screen !== 'hud') return
   outcome = reason === 'crash' ? 'crash' : sim.player.health <= 0 ? 'down' : reason
   arms?.resetAction()
   if (outcome === 'arrest' && officer) {
@@ -568,12 +565,12 @@ function valid(save, forMode = mode) {
   if (
     !pose(p) ||
     !Array.isArray(s.cars) ||
-    (s.cars.length !== 5 && s.cars.length !== 6) ||
+    s.cars.length > sim.cars.length ||
     !s.cars.every((v) => pose(v) && Number.isFinite(v.fuel) && Number.isFinite(v.condition))
   )
     return false
   const ids = new Set(s.cars.map((v) => v.id))
-  if (ids.size !== s.cars.length || (ids.size === 6 && !ids.has('motorcycle'))) return false
+  if (ids.size !== s.cars.length || s.cars.some(v => !sim.cars.some(c => c.id === v.id))) return false
   if (forMode === 'hardcore' && s.patrolCars !== undefined) {
     if (!Array.isArray(s.patrolCars) || s.patrolCars.length > 5) return false
     for (const v of s.patrolCars) {
@@ -752,7 +749,7 @@ function loadGame(manual = false) {
       outcome = ['arrest', 'down'].includes(v.hardcore?.outcome) ? v.hardcore.outcome : null
       if (outcome === 'down') sim.player.health = 0
     }
-    if (v.fatalCrash === true) {
+    if (mode === 'hardcore' && v.fatalCrash === true) {
       outcome = 'crash'
       sim.player.health = 0
     }
@@ -1054,12 +1051,7 @@ function frame(now) {
     city.update(dt)
   }
   if (screen !== 'hud') return
-  const rescueFee = survival.update(dt, c, interactions.worn, mode !== 'hardcore')
-  if (rescueFee !== null) {
-    showWasted(rescueFee)
-    saveGame(false)
-    return
-  }
+  survival.update(dt, c, interactions.worn, mode === 'hardcore')
   if (mode === 'hardcore' && p.health <= 0) return endEncounter('down')
   const edgeGap = clearance(p.x, p.z)
   if (edgeNotice.hidden && edgeGap < (sim.vehicle ? 4 : 1)) edgeNotice.hidden = false
@@ -1185,7 +1177,7 @@ async function boot() {
       setHour: (h) => (climate.state.hour = h),
       dialog: (kind) => interactions.presentDialog(kind),
     })
-    survival = createSurvival(sim, world, story, info)
+    survival = createSurvival(sim, world, info)
     interactions = createInteractions(scene, world, sim, story, {
       outfitter: () => mode === 'hardcore' ? arms?.nearbyShop() : null,
       preview: showroomPreview(renderer, scene),

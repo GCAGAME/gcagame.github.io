@@ -1,4 +1,4 @@
-export function createSurvival(sim, world, story, notify) {
+export function createSurvival(sim, world, notify) {
   const state = { stamina: 100, chill: 0 }
   const tiredKeys = new Set()
   let tired = false,
@@ -21,7 +21,7 @@ export function createSurvival(sim, world, story, notify) {
     for (const key of keys) if (key !== 'ShiftLeft' && key !== 'ShiftRight') tiredKeys.add(key)
     return tiredKeys
   }
-  function update(dt, climate, worn, countyRescue = true) {
+  function update(dt, climate, worn, hardcore) {
     const p = sim.player
     const running = !sim.vehicle && !p.swimming && p.speed > 4.1,
       water = p.swimming && !sim.vehicle
@@ -46,37 +46,20 @@ export function createSurvival(sim, world, story, notify) {
     const cold = water ? 1.15 : exposed && climate.snow > 0.42 && worn !== 'shell' ? 0.48 : 0
     const oldChill = state.chill
     state.chill = Math.max(0, Math.min(100, state.chill + dt * (cold || -1.65)))
-    if (oldChill < 60 && state.chill >= 60)
+    if (hardcore && oldChill < 60 && state.chill >= 60)
       notify('Getting cold · Find shelter or equip a field jacket')
-    if (state.chill > 72) p.health = Math.max(0, p.health - dt * 0.57)
+    if (hardcore && state.chill > 72) p.health = Math.max(0, p.health - dt * 0.57)
     if (sim.seated && p.health > 0) p.health = Math.min(100, p.health + dt * 0.45)
     if (p.grounded && airborne) {
       const fall = peak - world.height(p.x, p.z)
-      if (fall > 3.25) p.health = Math.max(0, p.health - (fall - 3.25) * 7)
+      if (hardcore && fall > 3.25) p.health = Math.max(0, p.health - (fall - 3.25) * 7)
       airborne = false
     } else if (!sim.vehicle && !p.grounded && !water) {
       peak = airborne ? Math.max(peak, p.y) : p.y
       airborne = true
     } else if (sim.vehicle || water) airborne = false
-    let rescueFee = null
-    if (countyRescue && p.health <= 0) {
-      const save = sim.serialize(),
-        home = world.locations.home
-      save.current = null
-      Object.assign(save.player, {
-        x: home.x,
-        z: home.z,
-        y: world.height(home.x, home.z),
-        health: 70,
-      })
-      sim.restore(save)
-      reset()
-      rescueFee = Math.min(story.state.money, 15)
-      story.state.money -= rescueFee
-    }
     p.stamina = state.stamina
     p.chill = state.chill
-    return rescueFee
   }
   return {
     state,

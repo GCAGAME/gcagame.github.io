@@ -37,6 +37,9 @@ const SPOTS = [
   ['pickup', 56, -123, Math.PI / 2],
   ['offroad', 8, -239, 0],
   ['motorcycle', -15, 64, -Math.PI / 2],
+  ['motorcycle', 29, -85.4, Math.PI / 2, 'motorcycle-depot', 0xb3492f],
+  ['motorcycle', 69, -169, 0, 'motorcycle-harbor', 0x335c91],
+  ['motorcycle', 8, -234, Math.PI, 'motorcycle-ridge', 0xd7a63e],
 ]
 const SIGNAL_X = [-64, 0, 64],
   SIGNAL_Z = [0, -80, -130, -180]
@@ -268,7 +271,7 @@ export function createSimulation(scene, camera, world) {
       active: true,
     }
   }
-  SPOTS.forEach(([type, x, z, yaw]) => cars.push(carEntity(type, x, z, yaw, type)))
+  SPOTS.forEach(([type, x, z, yaw, id = type, color]) => cars.push(carEntity(type, x, z, yaw, id, color)))
   const routes = [
     buildRoute([
       [0, 60],
@@ -922,7 +925,7 @@ export function createSimulation(scene, camera, world) {
   }
   let fatalCrash = false
   function injureDriver(damage) {
-    if (!damage || player.health <= 0) return
+    if (!hardcore || !damage || player.health <= 0) return
     const before = player.health
     player.health = Math.max(0, before - damage)
     fatalCrash = player.health === 0
@@ -1155,7 +1158,7 @@ export function createSimulation(scene, camera, world) {
         .applyQuaternion(c.model.group.quaternion)
         .add(c.model.group.position)
       CAM_ORDER.set(
-        0.1 - camPitch + c.model.group.rotation.x,
+        (c.type === 'motorcycle' && !aimFirstPerson ? -.035 : .1) - camPitch + c.model.group.rotation.x,
         c.yaw + camYaw,
         c.model.group.rotation.z * 0.7,
         'YXZ',
@@ -2302,7 +2305,7 @@ export function createSimulation(scene, camera, world) {
       y: floor(limitX(p.x, 0.3), limitZ(p.z, 0.3)),
       yaw: angle(p.yaw),
       pitch: clamp(Number(p.pitch) || 0, -1.25, 1.22),
-      health: clamp(Number.isFinite(p.health) ? p.health : 100, hardcore ? 0 : 1, 100),
+      health: hardcore && Number.isFinite(p.health) ? clamp(p.health, 0, 100) : 100,
       flashlight: !!p.flashlight,
     })
     if (Number.isFinite(p.y)) player.y = clamp(p.y, player.y, player.y + 10)
