@@ -1,107 +1,191 @@
 import * as THREE from 'three'
+import { motorcycleMeshes } from './motorcycle-meshes.js'
+
+// Every bike shares its geometry. Finishes and lamp states belong to the individual vehicle.
+const geometries = new Map()
+function geometry(name) {
+  if (geometries.has(name)) return geometries.get(name)
+  const [vertices, indices, groups] = motorcycleMeshes[name]
+  const unpack = value => Uint8Array.from(atob(value), letter => letter.charCodeAt(0))
+  const data = unpack(vertices), view = new DataView(data.buffer)
+  const count = data.length / 12
+  const positions = new Float32Array(count * 3), normals = new Int8Array(count * 3)
+  const colors = new Float32Array(count * 3), sample = new THREE.Color()
+  for (let i = 0; i < count; i++) {
+    const base = i * 12
+    for (let j = 0; j < 3; j++) {
+      positions[i * 3 + j] = view.getInt16(base + j * 2, true) / 8192
+      normals[i * 3 + j] = view.getInt8(base + 6 + j)
+    }
+    sample.setRGB(data[base + 9] / 255, data[base + 10] / 255, data[base + 11] / 255, THREE.SRGBColorSpace)
+    sample.toArray(colors, i * 3)
+  }
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.BufferAttribute(positions, 3))
+  g.setAttribute('normal', new THREE.BufferAttribute(normals, 3, true))
+  g.setAttribute('color', new THREE.BufferAttribute(colors, 3))
+  g.setIndex(new THREE.BufferAttribute(new Uint16Array(unpack(indices).buffer), 1))
+  for (const [start, size, material] of groups) g.addGroup(start, size, material)
+  geometries.set(name, g)
+  return g
+}
+
+let instrumentFace
+function dialTexture() {
+  if (instrumentFace || typeof document === 'undefined') return instrumentFace || null
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = 256
+  const ctx = canvas.getContext('2d')
+  ctx.fillStyle = '#182023'
+  ctx.fillRect(0, 0, 256, 256)
+  ctx.translate(128, 128)
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.font = 'bold 20px sans-serif'
+  for (let i = 0; i <= 40; i++) {
+    const angle = -2.25 + i * .1125
+    ctx.save()
+    ctx.rotate(angle)
+    ctx.fillStyle = i >= 34 ? '#e18b62' : '#eee8d3'
+    ctx.fillRect(-1.5, -117, 3, i % 5 ? 6 : 13)
+    ctx.restore()
+    if (i % 5 === 0) ctx.fillText(String(5 * i), Math.sin(angle) * 85, -Math.cos(angle) * 85)
+  }
+  ctx.fillStyle = '#bac7c5'
+  ctx.font = '14px sans-serif'
+  ctx.fillText('km/h', 0, 46)
+  instrumentFace = new THREE.CanvasTexture(canvas)
+  instrumentFace.colorSpace = THREE.SRGBColorSpace
+  return instrumentFace
+}
+
+let sideGraphic
+function fairingFinish(color) {
+  const paint = new THREE.MeshPhysicalMaterial({ color, metalness: .40, roughness: .29,
+    clearcoat: .95, clearcoatRoughness: .17 })
+  if (typeof document === 'undefined') return paint
+  if (!sideGraphic) {
+    const canvas = document.createElement('canvas')
+    canvas.width = 512
+    canvas.height = 128
+    const ctx = canvas.getContext('2d')
+    ctx.fillStyle = '#dde0d9'
+    ctx.font = 'italic bold 53px sans-serif'
+    ctx.fillText('KESTREL', 22, 72)
+    ctx.fillStyle = '#cfb38b'
+    ctx.fillRect(25, 84, 248, 4)
+    ctx.font = 'italic bold 47px sans-serif'
+    ctx.fillText('650', 297, 78)
+    sideGraphic = new THREE.CanvasTexture(canvas)
+    sideGraphic.colorSpace = THREE.SRGBColorSpace
+  }
+  paint.onBeforeCompile = shader => {
+    shader.uniforms.sideGraphic = { value: sideGraphic }
+    shader.vertexShader = 'varying vec3 bikePosition; varying float flank;\n' +
+      shader.vertexShader.replace('#include <begin_vertex>',
+        '#include <begin_vertex>\nbikePosition = position; flank = abs(normal.x);')
+    shader.fragmentShader = 'varying vec3 bikePosition; varying float flank; uniform sampler2D sideGraphic;\n' +
+      shader.fragmentShader.replace('#include <color_fragment>', `
+        #include <color_fragment>
+        // Satin lower fairing with a narrow coachline under the clear lacquer.
+        float edge = bikePosition.y - .46 + .18 * bikePosition.z;
+        float side = smoothstep(.4, .77, flank);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.033,.043,.049), side * (1. - smoothstep(-.006,.006,edge)));
+        float stripe = 1. - smoothstep(.002,.006,abs(edge - .018));
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.48,.44,.35), side * stripe);
+        vec2 uv = vec2(.5 - sign(bikePosition.x)*(bikePosition.z+.37)/.36,
+                       .5 + (bikePosition.y-.665)/.105);
+        if (all(greaterThan(uv,vec2(0.))) && all(lessThan(uv,vec2(1.)))) {
+          vec4 ink = texture2D(sideGraphic,uv);
+          diffuseColor.rgb = mix(diffuseColor.rgb,ink.rgb,ink.a * side);
+        }`)
+  }
+  return paint
+}
+
+// Grooves follow the circumference as each wheel spins. Fade fine detail at distance.
+function tyreFinish() {
+  const tyre = new THREE.MeshStandardMaterial({color: 0x272829, roughness: .86})
+  tyre.onBeforeCompile = shader => {
+    shader.vertexShader = 'varying vec3 tyrePoint;\n' + shader.vertexShader.replace(
+      '#include <begin_vertex>', '#include <begin_vertex>\ntyrePoint = position;')
+    shader.fragmentShader = 'varying vec3 tyrePoint;\n' + shader.fragmentShader.replace(
+      '#include <color_fragment>', `
+        #include <color_fragment>
+        float phase = atan(tyrePoint.y,tyrePoint.z) * (36. / 6.2831853) + abs(tyrePoint.x) * 9.;
+        float width = max(.02, fwidth(phase));
+        float tread = (1.-smoothstep(.025,.045+width,abs(fract(phase)-.5)))
+          * smoothstep(.012,.032,abs(tyrePoint.x)) * smoothstep(.245,.29,length(tyrePoint.yz));
+        diffuseColor.rgb *= 1. - .62 * tread * (1.-smoothstep(.15,.55,width));`)
+  }
+  return tyre
+}
 
 export function makeMotorcycle(color = 0x177b7b) {
-  const group = new THREE.Group(), detail = new THREE.Group(), coarse = new THREE.Group()
-  group.name = 'Kestrel 650'
-  group.add(detail, coarse)
-  const paint = new THREE.MeshStandardMaterial({ color, roughness: .28, metalness: .48 })
-  const steel = new THREE.MeshStandardMaterial({ color: 0x899298, metalness: .78, roughness: .34 })
-  const alloy = new THREE.MeshStandardMaterial({ color: 0x364045, metalness: .65, roughness: .48 })
-  const rubber = new THREE.MeshStandardMaterial({ color: 0x181b1c, roughness: .91 })
-  const lamp = tint => new THREE.MeshStandardMaterial({ color: tint, emissive: tint, emissiveIntensity: .12 })
-  const head = lamp(0xffe3b4), tail = lamp(0xec4638)
-  const blinkers = [lamp(0xffa636), lamp(0xffa636)]
-  const box = new THREE.BoxGeometry(), round = new THREE.SphereGeometry(1, 12, 8)
-  const tube = new THREE.CylinderGeometry(1, 1, 1, 8)
-  function shape(parent, geometry, material, position, scale) {
-    const mesh = new THREE.Mesh(geometry, material)
-    mesh.position.set(...position)
-    mesh.scale.set(...scale)
-    parent.add(mesh)
-    return mesh
-  }
-  function strut(parent, material, a, b, radius) {
-    const start = new THREE.Vector3(...a), end = new THREE.Vector3(...b)
-    const delta = end.clone().sub(start)
-    const part = shape(parent, tube, material, start.lerp(end, .5).toArray(), [radius, delta.length(), radius])
-    part.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), delta.normalize())
+  const paint = fairingFinish(color)
+  const metal = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .36, metalness: .61 })
+  const rubber = new THREE.MeshStandardMaterial({color: 0x2d3031, roughness: .83})
+  const screen = new THREE.MeshPhysicalMaterial({color: 0x799197, roughness: .12, clearcoat: .85,
+    transparent: true, opacity: .37, side: THREE.DoubleSide, depthWrite: false})
+  const lamp = (color, emissive) => new THREE.MeshStandardMaterial({color, emissive, roughness: .2, metalness: .16})
+  const head = lamp(0xbfcdd1, 0xffe7bc), tail = lamp(0xac241a, 0xff2416)
+  const mirror = new THREE.MeshPhysicalMaterial({color: 0xa1b2ba, roughness: .10,
+    metalness: .83, clearcoat: 1})
+  const materials = [paint, metal, rubber, screen, tail, head, mirror]
+  const wheelMaterials = [...materials]
+  wheelMaterials[2] = tyreFinish()
+  const mesh = name => {
+    const part = new THREE.Mesh(geometry(name), name.endsWith('Wheel') ? wheelMaterials : materials)
+    part.name = name
+    part.receiveShadow = true
     return part
   }
-  const tire = new THREE.TorusGeometry(.242, .068, 10, 28)
-  tire.rotateY(Math.PI / 2)
-  const rim = new THREE.TorusGeometry(.197, .018, 6, 24)
-  rim.rotateY(Math.PI / 2)
-  const disc = new THREE.CylinderGeometry(1, 1, 1, 24)
-  disc.rotateZ(Math.PI / 2)
-  // The upper yoke carries the entire front assembly. Wheel spin stays local to the axle.
-  const wheels = [-.715, .715].map((z, index) => {
-    const turn = new THREE.Group(), roll = new THREE.Group()
-    turn.position.set(0, index === 0 ? 1.01 : .31, index === 0 ? -.51 : z)
-    roll.position.set(0, .31 - turn.position.y, z - turn.position.z)
+  const group = new THREE.Group(), detail = new THREE.Group()
+  group.name = 'Kestrel 650'
+  const frame = mesh('frame'), fork = mesh('fork'), coarse = mesh('distant')
+  coarse.visible = false
+  group.add(detail, coarse)
+  detail.add(frame)
+  const wheels = ['frontWheel', 'rearWheel'].map((name, index) => {
+    const turn = new THREE.Group(), roll = mesh(name)
+    if (index === 0) {
+      turn.name = 'Steering yoke'
+      turn.position.set(0, 1.01, -.51)
+      turn.add(fork)
+      roll.position.set(0, -.70, -.205)
+    } else turn.position.set(0, .31, .715)
     turn.add(roll)
     detail.add(turn)
-    shape(roll, tire, rubber, [0, 0, 0], [1, 1, 1])
-    shape(roll, rim, steel, [0, 0, 0], [1, 1, 1])
-    shape(roll, disc, steel, [0, 0, 0], [.09, .045, .045])
-    shape(roll, disc, alloy, [.062, 0, 0], [.012, .12, .12])
-    for (let i = 0; i < 5; i++) {
-      const a = i * Math.PI * 2 / 5
-      strut(roll, alloy, [0, .03 * Math.cos(a), .03 * Math.sin(a)],
-        [0, .195 * Math.cos(a + .22), .195 * Math.sin(a + .22)], .014)
-    }
     return { turn, roll }
   })
-  const front = wheels[0].turn
-  front.name = 'Steering yoke'
+
   const gauge = new THREE.Group()
-  gauge.position.set(0, .122, -.067)
-  gauge.rotation.x = -.6
-  front.add(gauge)
-  const instrument = new THREE.MeshStandardMaterial({ color: 0xd4decf, emissive: 0x30372c })
-  shape(gauge, round, alloy, [0, 0, 0], [.104, .093, .034])
-  shape(gauge, round, instrument, [0, 0, .018], [.088, .078, .02])
-  for (let tick = 0; tick <= 8; tick++) {
-    const angle = -2.25 + tick * .5625
-    const mark = shape(gauge, box, rubber, [.072 * Math.sin(angle), .061 * Math.cos(angle), .036],
-      [.006, tick % 2 ? .009 : .014, .003])
-    mark.rotation.z = -angle
-  }
+  gauge.position.set(0, 1.055, -.65)
+  gauge.rotation.x = -.8
+  const bezel = new THREE.Mesh(new THREE.CylinderGeometry(.077, .073, .03, 40), rubber)
+  bezel.rotation.x = Math.PI / 2
+  const face = new THREE.Mesh(new THREE.CircleGeometry(.068, 48),
+    new THREE.MeshBasicMaterial({map: dialTexture(), color: 0xf2eee2}))
+  face.position.z = .016
   const needle = new THREE.Group()
-  gauge.add(needle)
-  strut(needle, tail, [0, 0, .041], [0, .058, .041], .0035)
-  const engine = shape(detail, box, alloy, [0, .47, -.04], [.38, .33, .49])
-  for (const side of [-1, 1]) {
-    const x = side * .14
-    strut(front, alloy, [x, -.70, -.205], [x, -.37, -.109], .037)
-    strut(front, steel, [x, -.37, -.109], [x, .018, .005], .027)
-    strut(front, steel, [0, .02, .012], [side * .28, .097, .046], .024)
-    strut(front, rubber, [side * .28, .097, .046], [side * .395, .102, .065], .029)
-    strut(front, steel, [side * .28, .092, .04], [side * .38, .079, -.02], .009)
-    strut(front, alloy, [side * .25, .09, .036], [side * .345, .248, -.065], .011)
-    shape(front, round, alloy, [side * .36, .254, -.067], [.069, .045, .023])
-    shape(front, round, steel, [side * .36, .254, -.051], [.058, .034, .012])
-    strut(detail, alloy, [x, .31, .715], [x, .46, -.13], .044)
-    strut(detail, paint, [x, .46, -.13], [x, .89, -.43], .035)
-    strut(detail, paint, [x, .46, -.13], [x, .77, .4], .034)
-    shape(detail, round, blinkers[side < 0 ? 0 : 1], [side * .21, .85, .72], [.042,.035,.045])
-  }
-  strut(detail, steel, [.22, .39, .03], [.22, .49, .88], .056)
-  for (let i = 0; i < 4; i++)
-    shape(detail, box, steel, [0, .44 + .045 * i, -.1], [.408, .014, .23])
-  strut(detail, alloy, [.22, .49, .55], [.22, .54, .88], .078)
-  shape(front, round, paint, [0, -.38, -.209], [.096, .025, .226])
-  const tank = shape(detail, round, paint, [0, .84, -.19], [.235, .19, .38])
-  shape(detail, round, steel, [0, 1.027, -.23], [.045, .009, .045])
-  const seat = shape(detail, round, rubber, [0, .78, .29], [.185, .072, .32])
-  shape(detail, round, paint, [0, .75, .6], [.17, .104, .26])
-  shape(detail, round, tail, [0, .79, .82], [.115, .04, .034])
-  shape(front, round, alloy, [0, -.02, -.05], [.14,.13,.14])
-  shape(front, round, head, [0, -.02, -.155], [.115,.105,.035])
-  for (const part of [engine, tank, seat]) coarse.add(part.clone())
-  for (const z of [-.715, .715]) shape(coarse, tire, rubber, [0, .31, z], [1, 1, 1])
-  coarse.visible = false
+  const pointer = new THREE.Mesh(new THREE.BoxGeometry(.0028, .051, .0015),
+    new THREE.MeshBasicMaterial({color: 0xe58759}))
+  pointer.position.set(0, .022, .018)
+  needle.add(pointer)
+  gauge.add(bezel, face, needle)
+  detail.add(gauge)
+  const blinkers = [-1, 1].map(side => {
+    const lens = lamp(0xbf711f, 0xff8819)
+    for (const [x,y,z] of [[.244,.691,-.497],[.147,.845,.876]]) {
+      const signal = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), lens)
+      signal.scale.set(.026,.013,.022)
+      signal.position.set(side*x,y,z)
+      detail.add(signal)
+    }
+    return lens
+  })
   return {
-    group, detail, coarse, wheels, shadowParts: [tank, engine, seat],
+    group, detail, coarse, wheels, shadowParts: [frame, fork, ...wheels.map(w => w.roll)],
     cabin: { x: 0, y: .82, z: .21 }, eye: { x: 0, y: 1.58, z: .32 },
     showCockpit(visible, vehicle) {
       if (visible) needle.rotation.z = 2.25 - 4.5 * Math.min(1, Math.abs(vehicle.speed) * 3.6 / 200)

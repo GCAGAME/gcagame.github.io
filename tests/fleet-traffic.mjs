@@ -157,6 +157,17 @@ for (const car of cars) {
   const model = car.model,
     geo = model.coarse.geometry
   assert.equal(model.wheels.length, 4)
+  if (car.id === 'sedan') {
+    for (const { roll } of model.wheels) {
+      roll.geometry.computeBoundingBox()
+      const size = roll.geometry.boundingBox.getSize(new THREE.Vector3())
+      assert(Math.abs(size.y - size.z) < .001, 'sedan tyres stay round as they roll')
+    }
+    model.showCockpit(true, car)
+    assert.equal(model.detail.visible, false)
+    model.showCockpit(false, car)
+    assert.equal(model.detail.visible, true)
+  }
   assert(geo.index.count / 3 < 1400)
   const shader = {
     uniforms: {},

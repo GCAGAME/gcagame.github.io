@@ -61,6 +61,13 @@ function geometry(type, part) {
     }
     g.setIndex(kept)
   }
+  if (type === 'sedan' && part.startsWith('wheel_')) {
+    // The body fitting stretched the source wheel vertically. Restore a circular
+    // rolling profile around the axle, keeping its original ride height.
+    g.computeBoundingBox()
+    const size = g.boundingBox.getSize(new THREE.Vector3())
+    g.scale(1, 1, size.y / size.z)
+  }
   g.computeBoundingSphere()
   geometryCache.set(key, g)
   return g
@@ -295,6 +302,7 @@ export function makeFleetCar(type, spec, color = defaults[type]) {
         cockpit.group.add(new THREE.Mesh(source.geometry, cropped))
       }
     }
+    if (cockpit?.group.visible && !enabled && !coarse.visible) detail.visible = true
     if (cockpit) cockpit.group.visible = enabled
     if (enabled) {
       detail.visible = false
