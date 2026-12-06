@@ -1234,7 +1234,7 @@ export function createSimulation(scene, camera, world) {
     const distanceTo = distance(c, player),
       limit = (CAR_DETAIL[quality] ?? 21) * (c.model.detail.visible ? 1.09 : 0.94)
     c.model.group.visible = c.active && distanceTo < (quality === 'low' ? 182 : 325)
-    c.model.detail.visible = c === current || distanceTo < limit || (c.model.windows?.broken.size > 0 && distanceTo < 80)
+    c.model.detail.visible = c === current || distanceTo < limit || (c.model.windows?.damaged && distanceTo < 80)
     if (c.occupant) {
       const person = c.occupant
       person.group.visible = c.active && c.driverHealth !== 0 && c.model.detail.visible
@@ -2240,7 +2240,7 @@ export function createSimulation(scene, camera, world) {
     snapping = false
   }
   function serialize() {
-    const glassState = c => c.model.windows?.broken.size ? { brokenWindows: [...c.model.windows.broken] } : {}
+    const glassState = c => c.model.windows?.damaged ? { crackedWindows: c.model.windows.serialize() } : {}
     const saveCar = c => ({
       id: c.id, x: c.x, z: c.z, yaw: c.yaw, fuel: c.fuel, condition: c.condition,
       headlights: c.headlights, upgraded: c.upgraded, ...glassState(c),
@@ -2327,7 +2327,7 @@ export function createSimulation(scene, camera, world) {
         headlights: !!saved.headlights,
         upgraded: !!saved.upgraded,
       })
-      if (hardcore) c.model.windows?.restore(saved.brokenWindows)
+      if (hardcore) c.model.windows?.restore(saved.crackedWindows ?? saved.brokenWindows)
       if (c.police) Object.assign(c, { active: true, taken: !!saved.taken || data.current === c.id,
         available: c.id !== data.current })
       positionCar(c, 1)
@@ -2343,7 +2343,7 @@ export function createSimulation(scene, camera, world) {
       for (const driver of data.trafficDrivers.slice(0, traffic.length)) {
         const c = traffic.find(v => v.id === driver?.id)
         if (!c || !Number.isFinite(driver.progress) || !Number.isFinite(driver.yaw)) continue
-        c.model.windows.restore(driver.brokenWindows)
+        c.model.windows.restore(driver.crackedWindows ?? driver.brokenWindows)
         // Route progress keeps a restored driver on its existing road.
         c.progress = bounded(driver.progress, c.route.total)
         const at = sampleRoute(c.route, c.progress)

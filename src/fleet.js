@@ -231,6 +231,7 @@ export function makeFleetCar(type, spec, color = defaults[type]) {
   group.add(detail)
   const finish = surface(state, true)
   const windows = vehicleGlass(), shotParts = []
+  group.add(windows.cockpit)
   function mesh(part, parent, material) {
     const object = new THREE.Mesh(geometry(type, part), material)
     object.name = spec.name + ' ' + part
@@ -280,6 +281,7 @@ export function makeFleetCar(type, spec, color = defaults[type]) {
     : { x: -spec.width * 0.211, y: spec.roof * (type === 'offroad' ? 0.72 : 0.82), z: type === 'pickup' ? -.30 : -.07 }
   let cockpit
   function showCockpit(enabled, car) {
+    windows.cockpit.visible = enabled
     if (enabled && !cockpit) {
       cockpit = createCockpit(type, spec)
       group.add(cockpit.group)

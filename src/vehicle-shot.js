@@ -12,7 +12,8 @@ export function vehicleShot(car, origin, direction, range, occupant) {
   cast.set(origin, direction)
   cast.far = range
   const parts = model.shotParts || model.detail.children
-  const surface = cast.intersectObjects(parts, !model.shotParts)[0]
+  const surface = cast.intersectObjects(parts, !model.shotParts).find(hit =>
+    !model.windows?.broken.has(hit.object.userData.paneAt?.(hit.faceIndex)))
   let result = surface && {
     distance: surface.distance, point: surface.point,
     pane: surface.object.userData.paneAt?.(surface.faceIndex),

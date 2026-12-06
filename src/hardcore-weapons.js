@@ -97,7 +97,7 @@ export function createWeapons(scene, world, sim, camera, city, hooks) {
   const flash = new THREE.Mesh(new THREE.OctahedronGeometry(0.044), new THREE.MeshBasicMaterial({ color: 0xffce7a }))
   prop.add(flash)
   const mote = new THREE.OctahedronGeometry(0.045)
-  const colors = [0xf6dda0, 0xc85254, 0xa5e4ed].map(color => new THREE.MeshBasicMaterial({ color }))
+  const colors = [0xf6dda0, 0xc85254].map(color => new THREE.MeshBasicMaterial({ color }))
   const particles = Array.from({ length: 24 }, () => {
     const mesh = new THREE.Mesh(mote, colors[0])
     mesh.visible = false
@@ -238,8 +238,8 @@ export function createWeapons(scene, world, sim, camera, city, hooks) {
     } else if (vehicleHit) {
       const { car, actor, impact } = vehicleHit
       const { x, y, z } = impact.point
-      if (impact.pane && car.model.windows.shatter(impact.pane)) {
-        scatter(x, y, z, 2, 7)
+      if (impact.pane) {
+        car.model.windows.strike(impact.pane, impact.point)
       } else if (impact.driver) {
         if (actor) city.damageNpc(actor, selected.damage, p)
         else {

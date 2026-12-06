@@ -391,13 +391,22 @@ for (const car of [sim.traffic[0], sim.traffic.find(c => c.reckless)]) {
   const bodyEye = new THREE.Vector3(-4, .68, 0).applyMatrix4(car.model.group.matrixWorld)
   const across = new THREE.Vector3(1, 0, 0).applyQuaternion(car.model.group.quaternion)
   assert.equal(vehicleShot(car, bodyEye, across, 20, true)?.driver, undefined)
-  // Keep the rider's sight steady between the two trigger presses.
+  // Keep the rider's sight steady between trigger presses.
   if (!sim.firstPerson) sim.toggleCamera()
   camera.position.copy(eye)
   camera.lookAt(point)
   const health = car.driverHealth
   const fire = () => { gun.trigger(true); gun.update(.4, true); gun.release() }
+  for (let i = 1; i <= 2; i++) {
+    fire()
+    const cracks = car.model.windows.serialize()
+    assert.equal(cracks.find(([key]) => key === pane)[1].length, i)
+    car.model.windows.restore(cracks)
+    assert(!car.model.windows.broken.has(pane))
+    assert.equal(car.driverHealth, health)
+  }
   fire()
+  assert.equal(car.model.windows.cockpit.children.length, 1)
   assert(car.model.windows.broken.has(pane))
   assert.equal(car.driverHealth, health)
   fire()

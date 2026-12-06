@@ -24,7 +24,7 @@ Witnesses can report gunfire, assaults, vehicle theft and deliberate ramming. Th
 
 Blue diamonds on the minimap and county map track active police. Amber dots mark the four reckless pedestrians. Look near the Cedar House driveway for Kit Rowan, who can open an unattended car and drive away in it. Other troublemakers roam the county, start fights, or steal parked cars. When the rusty traffic slot is empty, each spawn check has a 25% chance of adding a worn civilian pickup, sedan, or SUV to a county road.
 
-Everyday traffic has seated civilian drivers. In Hardcore, the weathered cars also have drivers who can speed and weave. A hit to a window breaks that pane. A later shot through the opening can hit the driver. Doors, pillars and other solid bodywork still provide cover. A disabled driver stops the car.
+Everyday traffic has seated civilian drivers. In Hardcore, the weathered cars also have drivers who can speed and weave. Each of the first three hits adds cracks to the struck pane. The third leaves a fractured window in the frame. Subsequent shots can pass through it and hit the driver. Doors, pillars and other solid bodywork still provide cover. A disabled driver stops the car.
 
 Under **Settings → World**, **Blood Effects** enables a brief burst of stylized particles. It starts off and is saved as a browser preference.
 
